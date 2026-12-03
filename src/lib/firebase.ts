@@ -722,3 +722,167 @@ export const getMyCompanyCallable = () =>
     functions,
     "getMyCompany"
   )({});
+
+// --- CF-105: Circuito de Facturación y Pagos B2B (Hito 4) ---
+
+export type B2BInvoiceState = "emitida" | "anulada";
+export type B2BInvoicePaymentStatus =
+  | "pending"
+  | "overdue"
+  | "partially_paid"
+  | "paid"
+  | "anulled";
+
+export interface B2BInvoiceRow {
+  reference: string;
+  costCentreId: string;
+  costCentreName: string;
+  periodStart: number;
+  periodEnd: number;
+  issuedAtMs: number;
+  dueAtMs: number;
+  total: number;
+  currency: string;
+  state: B2BInvoiceState;
+  paidAmount: number;
+  hasLiveLink: boolean;
+  status: B2BInvoicePaymentStatus;
+  paidAtMs: number | null;
+}
+
+export interface DebtSummary {
+  currency: string | null;
+  currencyDecimals: number | null;
+  overdueTotal: number;
+  pendingTotal: number;
+  total: number;
+  overdueCount: number;
+  pendingCount: number;
+  invoiceCount: number;
+}
+
+export interface ListCompanyInvoicesResponse {
+  invoices: B2BInvoiceRow[];
+  count: number;
+  outstanding: DebtSummary;
+}
+
+export interface InvoicePaymentRow {
+  paymentId: string;
+  status: "pending_verification" | "approved" | "rejected";
+  method: "transfer" | "card";
+  amount: number;
+  reportedAtMs: number;
+  declaredReference?: string;
+  receiptUrl?: string;
+  decidedAtMs?: number;
+  decisionReason?: string;
+}
+
+export interface CompanyPaymentRow extends InvoicePaymentRow {
+  invoiceReference: string;
+}
+
+export interface CompanyPaymentsTotals {
+  currency: string | null;
+  currencyDecimals: number | null;
+  paidAmount: number;
+  pendingAmount: number;
+}
+
+export interface CardPaymentInput {
+  number: string;
+  cardHolder: string;
+  expirationMonth: string;
+  expirationYear: string;
+  cvv: string;
+}
+
+export type CardPaymentOutcome =
+  | { status: "paid" }
+  | {
+      status: "authentication_required";
+      url: string;
+      attemptId: string;
+      authenticationId: string;
+    }
+  | { status: "failed"; reason: string };
+
+/** CF-105.1: Facturas y deuda (`outstanding`) de la empresa del token. Solo `company_admin`. */
+export const listCompanyInvoicesCallable = (params?: { limit?: number }) =>
+  httpsCallable<{ limit?: number }, ListCompanyInvoicesResponse>(
+    functions,
+    "listCompanyInvoices"
+  )(params || {});
+
+/** CF-105.9: Pagos de una factura específica. Solo `company_admin`. */
+export const listInvoicePaymentsCallable = (params: {
+  reference: string;
+  limit?: number;
+}) =>
+  httpsCallable<
+    { reference: string; limit?: number },
+    { payments: InvoicePaymentRow[]; count: number }
+  >(functions, "listInvoicePayments")(params);
+
+/** CF-105.10: Historial global de pagos de la empresa del token. Solo `company_admin`. */
+export const listCompanyPaymentsCallable = (params?: { limit?: number }) =>
+  httpsCallable<
+    { limit?: number },
+    { payments: CompanyPaymentRow[]; count: number; totals: CompanyPaymentsTotals }
+  >(functions, "listCompanyPayments")(params || {});
+
+/** CF-105.2: Crea o reutiliza el link de pago hospedado de n1co. `successUrl` y `cancelUrl` obligatorios. */
+export const createInvoicePaymentLinkCallable = (data: {
+  reference: string;
+  successUrl: string;
+  cancelUrl: string;
+}) =>
+  httpsCallable<
+    { reference: string; successUrl: string; cancelUrl: string },
+    { url: string; reused: boolean }
+  >(functions, "createInvoicePaymentLink")(data);
+
+/** CF-105.3: Primer cargo con tarjeta (EPay n1co). No es idempotente. */
+export const payInvoiceWithCardCallable = (data: {
+  reference: string;
+  card: CardPaymentInput;
+  successUrl?: string;
+  cancelUrl?: string;
+}) =>
+  httpsCallable<
+    {
+      reference: string;
+      card: CardPaymentInput;
+      successUrl?: string;
+      cancelUrl?: string;
+    },
+    CardPaymentOutcome
+  >(functions, "payInvoiceWithCard")(data);
+
+/** CF-105.3: Completa el cargo con tarjeta tras resolver el desafío 3DS. No repetir. */
+export const continueInvoiceCardPaymentCallable = (data: {
+  attemptId: string;
+  authenticationId: string;
+}) =>
+  httpsCallable<
+    { attemptId: string; authenticationId: string },
+    CardPaymentOutcome
+  >(functions, "continueInvoiceCardPayment")(data);
+
+/** CF-105.9: Declara una transferencia bancaria en estado `pending_verification`. */
+export const reportBankTransferPaymentCallable = (data: {
+  reference: string;
+  declaredReference: string;
+  amount: number;
+  proofUrl?: string;
+}) =>
+  httpsCallable<
+    {
+      reference: string;
+      declaredReference: string;
+      amount: number;
+      proofUrl?: string;
+    },
+    { paymentId: string; status: "pending_verification" }
+  >(functions, "reportBankTransferPayment")(data);

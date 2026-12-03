@@ -1493,6 +1493,17 @@ export default function CorporatePortalPage() {
           </div>
 
           <div className="flex items-center space-x-3">
+            {isCompanyAdmin && (
+              <button
+                type="button"
+                onClick={() => router.push("/facturas")}
+                className="text-xs border border-[#D8E5FF] rounded-[6px] px-3 py-1.5 bg-[#ECF2FF] text-[#4570EA] font-bold flex items-center space-x-1.5 hover:bg-[#D8E5FF] transition cursor-pointer"
+              >
+                <CreditCard className="w-3.5 h-3.5" />
+                <span>{isEn ? "Invoices & Payments" : "Facturas y Pagos"}</span>
+              </button>
+            )}
+
             {/* Selector Bilingüe ES / EN */}
             <button
               type="button"

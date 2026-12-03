@@ -106,6 +106,42 @@ export function formatFriendlyError(
       : "";
   const combined = `${rawCode} ${rawMessage} ${serverDetail}`.toLowerCase();
 
+  // 0b. Circuito de Pagos B2B Hito 4 (CF-105.5 / CF-105.9)
+  if (
+    rawCode.toLowerCase().includes("internal") &&
+    (combined.includes("factura") ||
+      combined.includes("invoice") ||
+      combined.includes("charge") ||
+      combined.includes("cobro") ||
+      combined.includes("mark") ||
+      combined.includes("card"))
+  ) {
+    return "El proveedor pudo haber confirmado el cobro, pero no pudimos marcar la factura en el sistema. Por seguridad NO reintentes el cobro; contacta a soporte de Lilo con la referencia de tu factura.";
+  }
+
+  if (
+    combined.includes("se está generando un link") ||
+    combined.includes("link creation is already in progress") ||
+    combined.includes("desafío se está resolviendo") ||
+    combined.includes("challenge is already being resolved")
+  ) {
+    return "Ya hay una operación en curso para esta factura. Espera unos segundos e intenta nuevamente.";
+  }
+
+  if (
+    combined.includes("expired") &&
+    (combined.includes("attempt") || combined.includes("3ds") || combined.includes("intento"))
+  ) {
+    return "El intento de verificación 3DS venció (vigencia de 15 minutos). Inicia un nuevo pago desde el formulario.";
+  }
+
+  if (
+    (combined.includes("already used") || combined.includes("ya se usó") || combined.includes("no se puede repetir")) &&
+    (combined.includes("attempt") || combined.includes("intento") || combined.includes("desafío"))
+  ) {
+    return "Este intento de verificación 3DS ya fue utilizado. Antes de iniciar un nuevo pago, verifica el estado en el historial de la factura.";
+  }
+
   // 1. Anticipación mínima de reserva (minimumBookingLeadMinutes)
   if (
     combined.includes("minimumbookingleadminutes") ||
@@ -289,11 +325,37 @@ export function formatFriendlyError(
 
   // 11. Permisos
   if (
+    combined.includes("company_admin") ||
+    combined.includes("only company_admin")
+  ) {
+    return "Esta sección financiera es exclusiva para usuarios con rol Administrador de Empresa (company_admin).";
+  }
+
+  if (
     combined.includes("permission-denied") ||
     combined.includes("insufficient permissions") ||
     combined.includes("[403]")
   ) {
     return "No tienes permisos suficientes para realizar esta acción con tu perfil actual.";
+  }
+
+  // 11b. Rechazos explícitos de negocio/validación del circuito de pagos que nombran el motivo real
+  if (
+    (rawCode.toLowerCase().includes("failed-precondition") ||
+      rawCode.toLowerCase().includes("invalid-argument")) &&
+    (combined.includes("invoice") ||
+      combined.includes("factura") ||
+      combined.includes("transfer") ||
+      combined.includes("billing") ||
+      combined.includes("card") ||
+      combined.includes("currency") ||
+      combined.includes("moneda") ||
+      combined.includes("exceeds") ||
+      combined.includes("saldo") ||
+      combined.includes("balance") ||
+      combined.includes("proofurl"))
+  ) {
+    return serverDetail || rawMessage || fallbackMessage;
   }
 
   // 12. Registro no encontrado
