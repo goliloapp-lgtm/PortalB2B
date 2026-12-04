@@ -245,10 +245,16 @@ export interface CostCentreRow {
   name: string;
   /** ausente = sin techo */
   budgetLimit?: number;
+  budgetPeriod?: string;
   reserved: number;
   spent: number;
   active: boolean;
   budgetWindowStartAt?: number;
+  budgetWindowPeriod?: string;
+  budgetPeriodPending?: {
+    budgetPeriod: string;
+    effectiveFromMs: number;
+  };
 }
 
 export const listCostCentresCallable = () =>

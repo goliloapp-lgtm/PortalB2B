@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import {
@@ -61,6 +61,29 @@ function FacturasContent() {
   const [outstanding, setOutstanding] = useState<DebtSummary | null>(null);
   const [loadingInvoices, setLoadingInvoices] = useState(true);
   const [invoicesError, setInvoicesError] = useState<string | null>(null);
+  const [invoiceFilter, setInvoiceFilter] = useState<
+    "all" | "open" | "overdue" | "paid" | "anulled"
+  >("all");
+
+  const invoiceCounts = useMemo(() => {
+    const open = invoices.filter(
+      (i) => i.status === "pending" || i.status === "overdue" || i.status === "partially_paid"
+    ).length;
+    const overdue = invoices.filter((i) => i.status === "overdue").length;
+    const paid = invoices.filter((i) => i.status === "paid").length;
+    const anulled = invoices.filter((i) => i.status === "anulled").length;
+    return { all: invoices.length, open, overdue, paid, anulled };
+  }, [invoices]);
+
+  const filteredInvoices = useMemo(() => {
+    if (invoiceFilter === "all") return invoices;
+    if (invoiceFilter === "open") {
+      return invoices.filter(
+        (i) => i.status === "pending" || i.status === "overdue" || i.status === "partially_paid"
+      );
+    }
+    return invoices.filter((i) => i.status === invoiceFilter);
+  }, [invoices, invoiceFilter]);
 
   // Historial global de pagos (CF-105.10)
   const [companyPayments, setCompanyPayments] = useState<CompanyPaymentRow[]>([]);
@@ -446,23 +469,59 @@ function FacturasContent() {
                 </p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-[#F8FAFC] border-b border-[#E5EAEF] text-[11px] font-bold uppercase text-[#5A6A85]">
-                      <th className="py-3 px-4">Referencia</th>
-                      <th className="py-3 px-4">Centro de Costo</th>
-                      <th className="py-3 px-4">Período</th>
-                      <th className="py-3 px-4">Vencimiento</th>
-                      <th className="py-3 px-4 text-right">Total</th>
-                      <th className="py-3 px-4 text-right">Pagado</th>
-                      <th className="py-3 px-4 text-right">Saldo</th>
-                      <th className="py-3 px-4">Estado</th>
-                      <th className="py-3 px-4 text-right">Acciones</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E5EAEF] text-xs">
-                    {invoices.map((inv) => {
+              <div>
+                {invoices.length >= 100 && (
+                  <div className="px-4 py-2.5 bg-[#ECF2FF] border-b border-[#D8E5FF] text-xs text-[#2A3547]">
+                    Mostrando hasta las 100 facturas más recientes y vencidas primero
+                    (límite actual de consulta).
+                  </div>
+                )}
+                <div className="px-4 py-3 border-b border-[#E5EAEF] flex items-center gap-2 flex-wrap bg-[#F8FAFC]">
+                  {(
+                    [
+                      { key: "all", label: `Todas (${invoiceCounts.all})` },
+                      { key: "open", label: `Por pagar (${invoiceCounts.open})` },
+                      { key: "overdue", label: `Vencidas (${invoiceCounts.overdue})` },
+                      { key: "paid", label: `Pagadas (${invoiceCounts.paid})` },
+                      { key: "anulled", label: `Anuladas (${invoiceCounts.anulled})` },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setInvoiceFilter(tab.key)}
+                      className={`px-3 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${
+                        invoiceFilter === tab.key
+                          ? "bg-[#5D87FF] text-white border-[#5D87FF]"
+                          : "bg-white text-[#5A6A85] border-[#DFE5EF] hover:bg-slate-50"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+                {filteredInvoices.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-[#7C8FAC]">
+                    No hay facturas en el estado seleccionado.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-[#F8FAFC] border-b border-[#E5EAEF] text-[11px] font-bold uppercase text-[#5A6A85]">
+                          <th className="py-3 px-4">Referencia</th>
+                          <th className="py-3 px-4">Centro de Costo</th>
+                          <th className="py-3 px-4">Período</th>
+                          <th className="py-3 px-4">Vencimiento</th>
+                          <th className="py-3 px-4 text-right">Total</th>
+                          <th className="py-3 px-4 text-right">Pagado</th>
+                          <th className="py-3 px-4 text-right">Saldo</th>
+                          <th className="py-3 px-4">Estado</th>
+                          <th className="py-3 px-4 text-right">Acciones</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#E5EAEF] text-xs">
+                        {filteredInvoices.map((inv) => {
                       const remaining = getInvoiceRemainingBalance(inv);
                       const payable = isInvoicePayable(inv);
                       const meta = INVOICE_STATUS_META[inv.status] || INVOICE_STATUS_META.pending;
@@ -555,6 +614,8 @@ function FacturasContent() {
                     })}
                   </tbody>
                 </table>
+              </div>
+                )}
               </div>
             )}
           </div>

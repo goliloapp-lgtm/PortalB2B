@@ -384,6 +384,10 @@ export default function CorporatePortalPage() {
             name: c.name,
             department: c.name,
             budgetLimit: c.budgetLimit ?? null,
+            budgetPeriod: c.budgetPeriod,
+            budgetWindowStart: c.budgetWindowStartAt ?? null,
+            budgetWindowPeriod: c.budgetWindowPeriod,
+            budgetPeriodPending: c.budgetPeriodPending,
             spent: c.spent ?? 0,
             reserved: c.reserved ?? 0,
             status: c.active ? "active" : "inactive",
@@ -1757,6 +1761,47 @@ export default function CorporatePortalPage() {
                           : `$${(available ?? 0).toFixed(2)} USD`}
                       </span>
                     </div>
+
+                    <div className="text-[#5A6A85] flex justify-between">
+                      <span>Cadencia vigente:</span>
+                      <span className="font-semibold text-[#2A3547]">
+                        {(() => {
+                          const eff =
+                            cc.budgetWindowPeriod ||
+                            cc.budgetPeriod ||
+                            company?.billingPeriod ||
+                            "monthly";
+                          const labels: Record<string, string> = {
+                            daily: "Diaria",
+                            weekly: "Semanal",
+                            "semi-monthly": "Quincenal",
+                            monthly: "Mensual",
+                          };
+                          return labels[eff] || eff;
+                        })()}
+                      </span>
+                    </div>
+
+                    {cc.budgetPeriodPending && (
+                      <div className="px-2.5 py-1.5 rounded bg-[#FEF5E5] border border-[#FDE68A] text-[11px] font-semibold text-[#92400E]">
+                        Cambio programado: pasa a{" "}
+                        {({
+                          daily: "Diaria",
+                          weekly: "Semanal",
+                          "semi-monthly": "Quincenal",
+                          monthly: "Mensual",
+                        } as Record<string, string>)[
+                          cc.budgetPeriodPending.budgetPeriod
+                        ] || cc.budgetPeriodPending.budgetPeriod}{" "}
+                        el{" "}
+                        {new Intl.DateTimeFormat("es-SV", {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                          timeZone: "UTC",
+                        }).format(new Date(cc.budgetPeriodPending.effectiveFromMs))}
+                      </div>
+                    )}
 
                     <div className="pt-1.5 border-t border-[#E5EAEF] text-[11px] text-[#7C8FAC]">
                       Para aumentar o disminuir este límite, contacta a Lilo.

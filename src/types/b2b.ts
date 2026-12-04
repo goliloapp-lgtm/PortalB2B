@@ -66,6 +66,12 @@ export interface CostCenter {
   /** null o ausente = SIN LÍMITE (CF-23) */
   budgetLimit: number | null;
   monthlyBudget?: number | null;
+  budgetPeriod?: string;
+  budgetWindowPeriod?: string;
+  budgetPeriodPending?: {
+    budgetPeriod: string;
+    effectiveFromMs: number;
+  };
   spent: number;
   reserved?: number;
   budgetWindowStart?: number | null;
