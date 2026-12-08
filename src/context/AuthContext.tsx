@@ -138,6 +138,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
         const targetCompanyId = claimCompanyId || docCompanyId;
 
+        // CF-106 — SIN EMPRESA NO HAY PORTAL.
+        //
+        // Antes, cuando no había `companyId` —ni en el claim ni en el perfil— este
+        // efecto caía al final y dejaba la aplicación dibujada con `company === null`
+        // y el rol por omisión (`company_admin`). Así era como un administrador de
+        // plataforma «entraba» al portal B2B: lleva `admin` y `supportRead`, y ningún
+        // `companyId`, que es justamente lo que define a un usuario de empresa.
+        //
+        // Se cierra la sesión en el acto. No alcanza con no navegar: el resto de la
+        // app se dibuja igual y cada pantalla fallaría por separado, que es la forma
+        // de un portal vacío que parece un portal con datos.
+        if (targetCompanyId === "") {
+          console.warn(
+            "[Portal Auth] La cuenta no pertenece a una empresa: se cierra la sesión. " +
+              "El Portal B2B es sólo para usuarios de empresa (CF-106)."
+          );
+          setCompanyRole("operator");
+          setCompany(null);
+          setLoading(false);
+          await fbSignOut(auth).catch(() => {});
+          return;
+        }
+
         if (targetCompanyId) {
           const snapTimer = setTimeout(() => {
             setLoading(false);
@@ -285,7 +308,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const signIn = async (email: string, pass: string) => {
     const cred = await signInWithEmailAndPassword(auth, email.trim(), pass);
-    await cred.user.getIdToken(true);
+    const token = await cred.user.getIdTokenResult(true);
+
+    // CF-106 — AL PORTAL B2B ENTRA SÓLO QUIEN ES USUARIO DE UNA EMPRESA.
+    //
+    // El claim `companyId` es el que define a un usuario de empresa, y es el mismo
+    // que exige `getMyCompany` en el backend. Un administrador de plataforma no lo
+    // lleva: su lugar es la consola de Lilo, no el portal del cliente.
+    //
+    // La comprobación va acá, antes de que la pantalla navegue, y cierra la sesión:
+    // negarse a navegar dejaría una sesión viva sobre un portal que no es suyo.
+    const claimCompanyId =
+      typeof token.claims.companyId === "string"
+        ? token.claims.companyId.trim()
+        : "";
+    if (claimCompanyId === "") {
+      await fbSignOut(auth).catch(() => {});
+      const denial = new Error(
+        "Esta cuenta no pertenece a una empresa. El Portal B2B es sólo para " +
+          "usuarios de empresa; para administrar la plataforma usá la consola de Lilo."
+      ) as Error & { code?: string };
+      denial.code = "portal/not-a-company";
+      throw denial;
+    }
   };
 
   const completeMandatoryPasswordChange = async (newPassword: string) => {
