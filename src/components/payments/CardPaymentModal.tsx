@@ -19,6 +19,7 @@ import {
 } from "@/lib/firebase";
 import { formatFriendlyError } from "@/lib/friendlyError";
 import { formatInvoiceMoney, getInvoiceRemainingBalance } from "@/lib/paymentUtils";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface CardPaymentModalProps {
   open: boolean;
@@ -51,6 +52,7 @@ export default function CardPaymentModal({
   onPaid,
   onInspectPayments,
 }: CardPaymentModalProps) {
+  const { isEn, t } = useLanguage();
   const [cardNumber, setCardNumber] = useState("");
   const [cardHolder, setCardHolder] = useState("");
   const [expirationMonth, setExpirationMonth] = useState("");
@@ -150,7 +152,12 @@ export default function CardPaymentModal({
       const outcome = res.data;
 
       if (outcome.status === "paid") {
-        toast.success(`Pago aprobado para la factura ${invoice.reference}.`);
+        toast.success(
+          t(
+            `Pago aprobado para la factura ${invoice.reference}.`,
+            `Payment approved for invoice ${invoice.reference}.`
+          )
+        );
         await onPaid(invoice.reference);
         onClose();
         return;
@@ -169,7 +176,13 @@ export default function CardPaymentModal({
       }
 
       if (outcome.status === "failed") {
-        setFailureReason(outcome.reason || "El emisor rechazó la transacción.");
+        setFailureReason(
+          outcome.reason ||
+            t(
+              "El emisor rechazó la transacción.",
+              "The issuer declined the transaction."
+            )
+        );
         setPhase("failed");
         return;
       }
@@ -188,14 +201,25 @@ export default function CardPaymentModal({
         setNetworkErrorMsg(
           formatFriendlyError(
             err,
-            "Se perdió la conexión al procesar el cobro. Verifica el estado antes de reintentar."
+            t(
+              "Se perdió la conexión al procesar el cobro. Verifica el estado antes de reintentar.",
+              "Connection was lost while processing the charge. Check the payment status before retrying."
+            ),
+            isEn
           )
         );
         setPhase("network_uncertain");
         return;
       }
       toast.error(
-        formatFriendlyError(err, "No pudimos procesar el pago con tarjeta.")
+        formatFriendlyError(
+          err,
+          t(
+            "No pudimos procesar el pago con tarjeta.",
+            "We could not process the card payment."
+          ),
+          isEn
+        )
       );
     } finally {
       setSubmitting(false);
@@ -221,7 +245,12 @@ export default function CardPaymentModal({
 
       const outcome = res.data;
       if (outcome.status === "paid") {
-        toast.success(`Pago 3DS confirmado para ${invoice.reference}.`);
+        toast.success(
+          t(
+            `Pago 3DS confirmado para ${invoice.reference}.`,
+            `3DS payment confirmed for ${invoice.reference}.`
+          )
+        );
         await onPaid(invoice.reference);
         onClose();
         return;
@@ -235,12 +264,23 @@ export default function CardPaymentModal({
           expiresAtMs: challenge.expiresAtMs,
         });
         setChallengeOpened(false);
-        toast("El emisor solicitó una verificación 3DS adicional.");
+        toast(
+          t(
+            "El emisor solicitó una verificación 3DS adicional.",
+            "The issuer requested an additional 3DS verification."
+          )
+        );
         return;
       }
 
       if (outcome.status === "failed") {
-        setFailureReason(outcome.reason || "La autenticación 3DS o el cobro fue rechazado.");
+        setFailureReason(
+          outcome.reason ||
+            t(
+              "La autenticación 3DS o el cobro fue rechazado.",
+              "3DS authentication or the charge was declined."
+            )
+        );
         setPhase("failed");
       }
     } catch (err: any) {
@@ -257,13 +297,26 @@ export default function CardPaymentModal({
         setNetworkErrorMsg(
           formatFriendlyError(
             err,
-            "Se perdió la conexión confirmando 3DS. Revisa los pagos de la factura antes de reintentar."
+            t(
+              "Se perdió la conexión confirmando 3DS. Revisa los pagos de la factura antes de reintentar.",
+              "Connection was lost while confirming 3DS. Check the invoice payments before retrying."
+            ),
+            isEn
           )
         );
         setPhase("network_uncertain");
         return;
       }
-      toast.error(formatFriendlyError(err, "No se pudo completar el cobro 3DS."));
+      toast.error(
+        formatFriendlyError(
+          err,
+          t(
+            "No se pudo completar el cobro 3DS.",
+            "Could not complete the 3DS charge."
+          ),
+          isEn
+        )
+      );
     } finally {
       setSubmitting(false);
     }
@@ -286,7 +339,7 @@ export default function CardPaymentModal({
             </div>
             <div>
               <h3 className="text-sm font-bold text-[#2A3547]">
-                Pagar Factura con Tarjeta
+                {t("Pagar Factura con Tarjeta", "Pay Invoice by Card")}
               </h3>
               <p className="text-[11px] text-[#7C8FAC] font-mono">
                 {invoice.reference}
@@ -310,7 +363,7 @@ export default function CardPaymentModal({
               {invoice.costCentreName}
             </span>
             <span className="text-xs font-semibold text-[#2A3547]">
-              Saldo a cobrar (monto exacto)
+              {t("Saldo a cobrar (monto exacto)", "Balance due (exact amount)")}
             </span>
           </div>
           <span className="text-lg font-extrabold text-[#5D87FF]">
@@ -323,7 +376,7 @@ export default function CardPaymentModal({
             <form onSubmit={handleSubmitCard} className="space-y-3.5" autoComplete="off">
               <div>
                 <label className="block text-xs font-semibold text-[#2A3547] mb-1">
-                  Número de Tarjeta *
+                  {t("Número de Tarjeta *", "Card Number *")}
                 </label>
                 <input
                   type="text"
@@ -341,12 +394,15 @@ export default function CardPaymentModal({
 
               <div>
                 <label className="block text-xs font-semibold text-[#2A3547] mb-1">
-                  Titular de la Tarjeta *
+                  {t("Titular de la Tarjeta *", "Cardholder Name *")}
                 </label>
                 <input
                   type="text"
                   autoComplete="cc-name"
-                  placeholder="NOMBRE COMO APARECE EN TARJETA"
+                  placeholder={t(
+                    "NOMBRE COMO APARECE EN TARJETA",
+                    "NAME AS SHOWN ON CARD"
+                  )}
                   value={cardHolder}
                   onChange={(e) => setCardHolder(e.target.value)}
                   disabled={submitting}
@@ -358,7 +414,7 @@ export default function CardPaymentModal({
               <div className="grid grid-cols-3 gap-2.5">
                 <div>
                   <label className="block text-xs font-semibold text-[#2A3547] mb-1">
-                    Mes (MM) *
+                    {t("Mes (MM) *", "Month (MM) *")}
                   </label>
                   <input
                     type="text"
@@ -377,7 +433,7 @@ export default function CardPaymentModal({
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-[#2A3547] mb-1">
-                    Año (AAAA) *
+                    {t("Año (AAAA) *", "Year (YYYY) *")}
                   </label>
                   <input
                     type="text"
@@ -416,8 +472,10 @@ export default function CardPaymentModal({
               <div className="flex items-start space-x-2 bg-[#F8FAFC] border border-[#E5EAEF] rounded-[7px] p-2.5 text-[11px] text-[#5A6A85]">
                 <Lock className="w-3.5 h-3.5 text-[#0D9488] shrink-0 mt-0.5" />
                 <span>
-                  Tokenización de un solo uso vía EPay n1co. Lilo no almacena ni
-                  registra el número de tarjeta ni el CVV en tu navegador.
+                  {t(
+                    "Tokenización de un solo uso vía EPay n1co. Lilo no almacena ni registra el número de tarjeta ni el CVV en tu navegador.",
+                    "Single-use tokenization via EPay n1co. Lilo does not store or record your card number or CVV in your browser."
+                  )}
                 </span>
               </div>
 
@@ -428,7 +486,7 @@ export default function CardPaymentModal({
                   onClick={onClose}
                   className="px-3.5 py-2 text-xs font-semibold text-[#5A6A85] border border-[#DFE5EF] rounded-[7px] hover:bg-slate-50 cursor-pointer"
                 >
-                  Cancelar
+                  {t("Cancelar", "Cancel")}
                 </button>
                 <button
                   type="submit"
@@ -438,11 +496,12 @@ export default function CardPaymentModal({
                   {submitting ? (
                     <>
                       <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      <span>Procesando cobro...</span>
+                      <span>{t("Procesando cobro...", "Processing payment...")}</span>
                     </>
                   ) : (
                     <span>
-                      Pagar {formatInvoiceMoney(remainingAmount, invoice.currency)}
+                      {t("Pagar", "Pay")}{" "}
+                      {formatInvoiceMoney(remainingAmount, invoice.currency)}
                     </span>
                   )}
                 </button>
@@ -455,13 +514,33 @@ export default function CardPaymentModal({
               <div className="p-3.5 rounded-[8px] bg-[#FEF5E5] border border-[#FDE68A] text-xs text-[#92400E] space-y-1.5">
                 <div className="font-bold flex items-center space-x-1.5">
                   <ShieldAlert className="w-4 h-4 shrink-0" />
-                  <span>Verificación 3D Secure requerida</span>
+                  <span>
+                    {t(
+                      "Verificación 3D Secure requerida",
+                      "3D Secure Verification Required"
+                    )}
+                  </span>
                 </div>
                 <p>
-                  Tu banco requiere validar esta operación en la página del emisor.
-                  Tienes{" "}
-                  <strong className="font-mono">{formatCountdown(remainingSeconds)}</strong>{" "}
-                  antes de que expire este intento.
+                  {isEn ? (
+                    <>
+                      Your bank requires validating this transaction on the
+                      issuer&apos;s page. You have{" "}
+                      <strong className="font-mono">
+                        {formatCountdown(remainingSeconds)}
+                      </strong>{" "}
+                      before this attempt expires.
+                    </>
+                  ) : (
+                    <>
+                      Tu banco requiere validar esta operación en la página del emisor.
+                      Tienes{" "}
+                      <strong className="font-mono">
+                        {formatCountdown(remainingSeconds)}
+                      </strong>{" "}
+                      antes de que expire este intento.
+                    </>
+                  )}
                 </p>
               </div>
 
@@ -473,8 +552,11 @@ export default function CardPaymentModal({
                 <ExternalLink className="w-4 h-4" />
                 <span>
                   {challengeOpened
-                    ? "Volver a abrir verificación 3DS"
-                    : "1. Abrir verificación del banco (3DS)"}
+                    ? t("Volver a abrir verificación 3DS", "Reopen 3DS verification")
+                    : t(
+                        "1. Abrir verificación del banco (3DS)",
+                        "1. Open bank verification (3DS)"
+                      )}
                 </span>
               </button>
 
@@ -487,19 +569,32 @@ export default function CardPaymentModal({
                 {submitting ? (
                   <>
                     <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Confirmando cobro con el banco...</span>
+                    <span>
+                      {t(
+                        "Confirmando cobro con el banco...",
+                        "Confirming charge with the bank..."
+                      )}
+                    </span>
                   </>
                 ) : (
                   <>
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>2. Ya completé la verificación → Confirmar cobro</span>
+                    <span>
+                      {t(
+                        "2. Ya completé la verificación → Confirmar cobro",
+                        "2. I completed verification → Confirm payment"
+                      )}
+                    </span>
                   </>
                 )}
               </button>
 
               {remainingSeconds === 0 && (
                 <p className="text-[11px] text-[#C62828] font-semibold text-center">
-                  El intento de 3DS expiró (15 min). Cierra e inicia un nuevo cobro.
+                  {t(
+                    "El intento de 3DS expiró (15 min). Cierra e inicia un nuevo cobro.",
+                    "The 3DS attempt expired (15 min). Close and start a new payment."
+                  )}
                 </p>
               )}
             </div>
@@ -510,7 +605,12 @@ export default function CardPaymentModal({
               <div className="p-3.5 rounded-[8px] bg-[#FDEDE8] border border-[#FECDCA] text-xs text-[#B42318] space-y-1">
                 <div className="font-bold flex items-center space-x-1.5">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
-                  <span>Cobro rechazado por el proveedor</span>
+                  <span>
+                    {t(
+                      "Cobro rechazado por el proveedor",
+                      "Charge declined by provider"
+                    )}
+                  </span>
                 </div>
                 <p className="font-mono text-[11px] break-words">{failureReason}</p>
               </div>
@@ -520,7 +620,7 @@ export default function CardPaymentModal({
                   onClick={onClose}
                   className="px-3.5 py-2 text-xs font-semibold text-[#5A6A85] border border-[#DFE5EF] rounded-[7px] cursor-pointer"
                 >
-                  Cerrar
+                  {t("Cerrar", "Close")}
                 </button>
                 <button
                   type="button"
@@ -531,7 +631,7 @@ export default function CardPaymentModal({
                   }}
                   className="px-4 py-2 text-xs font-bold text-white bg-[#5D87FF] rounded-[7px] cursor-pointer"
                 >
-                  Intentar con otra tarjeta
+                  {t("Intentar con otra tarjeta", "Try another card")}
                 </button>
               </div>
             </div>
@@ -542,12 +642,19 @@ export default function CardPaymentModal({
               <div className="p-3.5 rounded-[8px] bg-[#FEF5E5] border border-[#FDE68A] text-xs text-[#92400E] space-y-1.5">
                 <div className="font-bold flex items-center space-x-1.5">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
-                  <span>Conexión interrumpida durante el cobro</span>
+                  <span>
+                    {t(
+                      "Conexión interrumpida durante el cobro",
+                      "Connection interrupted during payment"
+                    )}
+                  </span>
                 </div>
                 <p>{networkErrorMsg}</p>
                 <p className="font-semibold">
-                  Para evitar un doble cargo, verifica primero si el pago quedó
-                  registrado en la factura antes de volver a pagar.
+                  {t(
+                    "Para evitar un doble cargo, verifica primero si el pago quedó registrado en la factura antes de volver a pagar.",
+                    "To avoid a double charge, first check whether the payment was recorded on the invoice before paying again."
+                  )}
                 </p>
               </div>
               <div className="flex justify-end space-x-2">
@@ -556,7 +663,7 @@ export default function CardPaymentModal({
                   onClick={onClose}
                   className="px-3.5 py-2 text-xs font-semibold text-[#5A6A85] border border-[#DFE5EF] rounded-[7px] cursor-pointer"
                 >
-                  Cerrar
+                  {t("Cerrar", "Close")}
                 </button>
                 <button
                   type="button"
@@ -567,7 +674,10 @@ export default function CardPaymentModal({
                   }}
                   className="px-4 py-2 text-xs font-bold text-white bg-[#5D87FF] rounded-[7px] cursor-pointer"
                 >
-                  Consultar pagos de esta factura
+                  {t(
+                    "Consultar pagos de esta factura",
+                    "Check payments for this invoice"
+                  )}
                 </button>
               </div>
             </div>
@@ -578,15 +688,31 @@ export default function CardPaymentModal({
               <div className="p-3.5 rounded-[8px] bg-[#FDEDE8] border border-[#FECDCA] text-xs text-[#B42318] space-y-1.5">
                 <div className="font-bold flex items-center space-x-1.5">
                   <ShieldAlert className="w-4 h-4 shrink-0" />
-                  <span>Requiere conciliación manual</span>
+                  <span>
+                    {t(
+                      "Requiere conciliación manual",
+                      "Manual reconciliation required"
+                    )}
+                  </span>
                 </div>
                 <p>
-                  El proveedor confirmó el cargo pero el sistema no pudo actualizar el
-                  saldo de la factura <strong>{invoice.reference}</strong>.
+                  {isEn ? (
+                    <>
+                      The provider confirmed the charge, but the system could not update
+                      the balance of invoice <strong>{invoice.reference}</strong>.
+                    </>
+                  ) : (
+                    <>
+                      El proveedor confirmó el cargo pero el sistema no pudo actualizar
+                      el saldo de la factura <strong>{invoice.reference}</strong>.
+                    </>
+                  )}
                 </p>
                 <p className="font-bold">
-                  Por seguridad, NO vuelvas a enviar la tarjeta. Contacta a soporte de
-                  Lilo indicando la referencia de factura.
+                  {t(
+                    "Por seguridad, NO vuelvas a enviar la tarjeta. Contacta a soporte de Lilo indicando la referencia de factura.",
+                    "For safety, DO NOT submit the card again. Contact Lilo support providing the invoice reference."
+                  )}
                 </p>
               </div>
               <div className="flex justify-end">
@@ -595,7 +721,7 @@ export default function CardPaymentModal({
                   onClick={onClose}
                   className="px-4 py-2 text-xs font-bold text-white bg-[#2A3547] rounded-[7px] cursor-pointer"
                 >
-                  Entendido
+                  {t("Entendido", "Understood")}
                 </button>
               </div>
             </div>

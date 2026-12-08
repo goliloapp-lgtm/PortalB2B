@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { loadGoogleMapsScript } from "@/lib/googleMaps";
+import { useLanguage } from "@/context/LanguageContext";
 import { MapPin, X, Loader2 } from "lucide-react";
 
 export interface AddressSelection {
@@ -27,13 +28,20 @@ interface Props {
 export default function GoogleAddressAutocomplete({
   value,
   isVerified,
-  placeholder = "Buscar dirección o punto de referencia en El Salvador...",
+  placeholder,
   label,
   required = false,
   disabled = false,
   onChange,
   className = "",
 }: Props) {
+  const { t } = useLanguage();
+  const effectivePlaceholder =
+    placeholder ??
+    t(
+      "Buscar dirección o punto de referencia en El Salvador...",
+      "Search address or landmark in El Salvador..."
+    );
   const inputRef = useRef<HTMLInputElement>(null);
   const autocompleteRef = useRef<google.maps.places.Autocomplete | null>(null);
   const onChangeRef = useRef(onChange);
@@ -163,7 +171,7 @@ export default function GoogleAddressAutocomplete({
           value={inputValue}
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
-          placeholder={placeholder}
+          placeholder={effectivePlaceholder}
           required={required}
           disabled={disabled}
           className={`w-full pl-9 pr-9 py-2 text-xs rounded-[7px] border focus:outline-none focus:ring-1 text-[#2A3547] placeholder-[#7C8FAC] bg-white transition disabled:bg-gray-50 ${
@@ -180,7 +188,7 @@ export default function GoogleAddressAutocomplete({
             type="button"
             onClick={handleClear}
             className="absolute right-2.5 p-1 text-[#7C8FAC] hover:text-[#2A3547] rounded-full"
-            title="Borrar dirección"
+            title={t("Borrar dirección", "Clear address")}
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -188,7 +196,10 @@ export default function GoogleAddressAutocomplete({
       </div>
       {showUnverifiedWarning && (
         <p className="text-[11px] font-medium text-[#D97706]">
-          Selecciona una sugerencia de la lista desplegable de Google Maps para validar la dirección.
+          {t(
+            "Selecciona una sugerencia de la lista desplegable de Google Maps para validar la dirección.",
+            "Select a suggestion from the Google Maps dropdown to validate the address."
+          )}
         </p>
       )}
     </div>

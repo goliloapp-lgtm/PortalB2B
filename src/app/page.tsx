@@ -124,53 +124,69 @@ type PortalRequest = Omit<
 
 const STATUS_LABELS: Record<
   ScheduledTripStatus,
-  { label: string; bg: string; text: string }
+  { label: string; labelEn: string; bg: string; text: string }
 > = {
   pending_approval: {
     label: "Pendiente de Aprobación",
+    labelEn: "Pending Approval",
     bg: "bg-[#FEF5E5]",
     text: "text-[#B45309]",
   },
   available: {
     label: "Buscando Conductor",
+    labelEn: "Finding Driver",
     bg: "bg-[#FEF5E5]",
     text: "text-[#FFAE1F]",
   },
   offered: {
     label: "Ofrecida a un Conductor",
+    labelEn: "Offered to Driver",
     bg: "bg-[#ECF2FF]",
     text: "text-[#5D87FF]",
   },
   driver_rejected: {
     label: "Rechazada por el Conductor",
+    labelEn: "Rejected by Driver",
     bg: "bg-[#FEF5E5]",
     text: "text-[#D97706]",
   },
   driver_assigned: {
     label: "Conductor Asignado",
+    labelEn: "Driver Assigned",
     bg: "bg-[#ECF2FF]",
     text: "text-[#5D87FF]",
   },
   dispatched: {
     label: "Despachada (en Viaje)",
+    labelEn: "Dispatched (In Transit)",
     bg: "bg-[#E8F7FF]",
     text: "text-[#0284C7]",
   },
   completed: {
     label: "Completada",
+    labelEn: "Completed",
     bg: "bg-[#E6FFFA]",
     text: "text-[#13DEB9]",
   },
   expired: {
     label: "Vencida",
+    labelEn: "Expired",
     bg: "bg-[#F3F0FF]",
     text: "text-[#7C3AED]",
   },
   cancelled: {
     label: "Cancelada",
+    labelEn: "Cancelled",
     bg: "bg-[#FDEDE8]",
     text: "text-[#FA896B]",
   },
+};
+
+const CADENCE_LABELS_MAP: Record<string, { es: string; en: string }> = {
+  daily: { es: "Diaria", en: "Daily" },
+  weekly: { es: "Semanal", en: "Weekly" },
+  "semi-monthly": { es: "Quincenal", en: "Semi-monthly" },
+  monthly: { es: "Mensual", en: "Monthly" },
 };
 
 /**
@@ -233,13 +249,17 @@ function readErrorField(err: unknown, field: "code" | "message"): string {
  * `failed-precondition` a la auto-desactivación, con un texto en inglés que no es
  * para el usuario.
  */
-function formatDeleteCompanyUserError(err: unknown, fallback: string): string {
+function formatDeleteCompanyUserError(
+  err: unknown,
+  fallback: string,
+  isEn = false
+): string {
   if (readErrorField(err, "code").includes("failed-precondition")) {
     const serverMessage = readErrorField(err, "message");
     if (serverMessage !== "") return serverMessage;
   }
 
-  return formatFriendlyError(err, fallback);
+  return formatFriendlyError(err, fallback, isEn);
 }
 
 export default function CorporatePortalPage() {
@@ -254,7 +274,7 @@ export default function CorporatePortalPage() {
     loading,
     signOut,
   } = useAuth();
-  const { isEn, toggleLang } = useLanguage();
+  const { isEn, toggleLang, t } = useLanguage();
   const isCompanyAdmin = companyRole === "company_admin";
 
   const [newPasswordInput, setNewPasswordInput] = useState("");
@@ -619,17 +639,17 @@ export default function CorporatePortalPage() {
           `B2B-SV-${st.scheduledTripId.slice(0, 6).toUpperCase()}`,
         countryId: "sv",
         companyId: company?.id || "",
-        companyName: company?.tradeName || company?.legalName || "Empresa B2B",
+        companyName: company?.tradeName || company?.legalName || t("Empresa B2B", "B2B Company"),
         costCenterId: (st as any).costCentreId || cc?.id || "",
         costCenterName:
           (st as any).costCentreName || cc?.name || "General",
         requestedByUid: user?.uid || "",
-        requestedByName: company?.contactName || "Coordinador Corporativo",
+        requestedByName: company?.contactName || t("Coordinador Corporativo", "Corporate Coordinator"),
         travellerId: st.travellerId || "",
         travellerName:
           (st as any).travellerName ||
           trav?.name ||
-          (st.travellerId ? "Viajero Corporativo" : ""),
+          (st.travellerId ? t("Viajero Corporativo", "Corporate Traveler") : ""),
         passengersCount:
           (st as any).passengerCount || (isLargeCategory ? 8 : 1),
         passengerNames: trav?.name ? [trav.name] : [],
@@ -988,15 +1008,16 @@ export default function CorporatePortalPage() {
     notes?: string;
   }) => {
     const base = STATUS_LABELS[req.status] ?? STATUS_LABELS.available;
+    const resolvedLabel = isEn ? base.labelEn : base.label;
     if (req.status !== "available" && req.status !== "driver_rejected") {
-      return base;
+      return { ...base, label: resolvedLabel };
     }
     const isReassigning =
       Boolean(req.interruptionReason) ||
       Boolean(req.notes);
     return isReassigning
-      ? { ...base, label: "Reasignando Conductor" }
-      : { ...base, label: "Buscando Conductor" };
+      ? { ...base, label: t("Reasignando Conductor", "Reassigning Driver") }
+      : { ...base, label: t("Buscando Conductor", "Finding Driver") };
   };
 
   const isSelectedPoolWaiting = Boolean(
@@ -1045,7 +1066,9 @@ export default function CorporatePortalPage() {
   const handleRequestNewCostCentre = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!proposedCCName.trim()) {
-      toast.error("Por favor ingresa el nombre del nuevo departamento.");
+      toast.error(
+        t("Por favor ingresa el nombre del nuevo departamento.", "Please enter the name of the new department.")
+      );
       return;
     }
     setRequestingCC(true);
@@ -1061,13 +1084,22 @@ export default function CorporatePortalPage() {
       setProposedCCName("");
       setProposedCCBudget("");
       setShowRequestCCModal(false);
-      toast.success("Tu solicitud de nuevo departamento fue enviada para aprobación.");
+      toast.success(
+        t(
+          "Tu solicitud de nuevo departamento fue enviada para aprobación.",
+          "Your new department request was submitted for approval."
+        )
+      );
       await reloadAdminData();
     } catch (err: any) {
       toast.error(
         formatFriendlyError(
           err,
-          "No pudimos enviar la solicitud del departamento en este momento."
+          t(
+            "No pudimos enviar la solicitud del departamento en este momento.",
+            "We could not submit the department request right now."
+          ),
+          isEn
         )
       );
     } finally {
@@ -1078,7 +1110,9 @@ export default function CorporatePortalPage() {
   const handleCreateTraveller = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTravName.trim()) {
-      toast.error("Por favor ingresa el nombre completo del pasajero.");
+      toast.error(
+        t("Por favor ingresa el nombre completo del pasajero.", "Please enter the passenger's full name.")
+      );
       return;
     }
     setCreatingTraveller(true);
@@ -1089,7 +1123,12 @@ export default function CorporatePortalPage() {
         documentNumber: newTravDoc.trim() || undefined,
         email: newTravEmail.trim() || undefined,
       });
-      toast.success("Pasajero corporativo agregado correctamente al directorio.");
+      toast.success(
+        t(
+          "Pasajero corporativo agregado correctamente al directorio.",
+          "Corporate traveler added to the directory successfully."
+        )
+      );
       setNewTravName("");
       setNewTravPhone("+503 ");
       setNewTravDoc("");
@@ -1099,7 +1138,11 @@ export default function CorporatePortalPage() {
       toast.error(
         formatFriendlyError(
           err,
-          "No pudimos registrar al pasajero. Verifica los datos e intenta de nuevo."
+          t(
+            "No pudimos registrar al pasajero. Verifica los datos e intenta de nuevo.",
+            "We could not register the passenger. Check the details and try again."
+          ),
+          isEn
         )
       );
     } finally {
@@ -1115,36 +1158,33 @@ export default function CorporatePortalPage() {
       });
       toast.success(
         !trav.active
-          ? "El pasajero ha sido reactivado en el directorio."
-          : "El pasajero ha sido marcado como inactivo."
+          ? t("El pasajero ha sido reactivado en el directorio.", "The traveler has been reactivated in the directory.")
+          : t("El pasajero ha sido marcado como inactivo.", "The traveler has been marked as inactive.")
       );
       await reloadAdminData();
     } catch (err: any) {
       toast.error(
-        formatFriendlyError(err, "No pudimos actualizar el estado del pasajero.")
+        formatFriendlyError(
+          err,
+          t("No pudimos actualizar el estado del pasajero.", "We could not update the traveler status."),
+          isEn
+        )
       );
     }
   };
 
   // CF-39 & CF-44: Handlers de Colaboradores Corporativos
-  //
-  // S1/S5: invitar, cambiar el rol, desactivar y retirar son potestad del
-  // administrador de la empresa. La tarjeta del equipo ya sólo se pinta para
-  // `company_admin`, pero cada acción vuelve a exigirlo: un `operador` no invita
-  // ni aunque la acción se invoque por fuera del botón.
   const handleInviteUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isCompanyAdmin) return;
     if (!inviteEmail.trim() || !inviteEmail.includes("@")) {
-      toast.error("Por favor ingresa un correo electrónico válido.");
+      toast.error(t("Por favor ingresa un correo electrónico válido.", "Please enter a valid email address."));
       return;
     }
     setInvitingUser(true);
     try {
       const roleId = await resolveCompanyRoleId(inviteRole);
       const normalizedEmail = inviteEmail.trim().toLowerCase();
-      // El `companyId` NO viaja: la empresa del colaborador sale del claim del
-      // administrador que invita, y el del payload se ignora (S4).
       await createCompanyUserCallable({
         email: normalizedEmail,
         roleId,
@@ -1153,7 +1193,10 @@ export default function CorporatePortalPage() {
       });
 
       toast.success(
-        `Invitación enviada a ${normalizedEmail}. Recibirá un correo para crear su contraseña.`
+        t(
+          `Invitación enviada a ${normalizedEmail}. Recibirá un correo para crear su contraseña.`,
+          `Invitation sent to ${normalizedEmail}. They will receive an email to set their password.`
+        )
       );
       setInviteEmail("");
       setInviteFirstName("");
@@ -1162,15 +1205,14 @@ export default function CorporatePortalPage() {
       setShowInviteUserModal(false);
       await reloadCompanyUsers();
     } catch (err) {
-      // CF-103: un solo mensaje culpaba al correo de fallos que fueron del enlace o
-      // de la cuenta. Ahora va el texto fijo del código y, cuando el fallo fue de un
-      // paso, el código `INV-n` para citarlo a soporte. El mensaje del servidor no se
-      // muestra: lleva el correo completo de la persona y redacción interna.
-      const failure = describeCompanyUserProvisionFailure(err);
+      const failure = describeCompanyUserProvisionFailure(err, isEn);
       console.error("[handleInviteUser] Error:", failure?.stepCode ?? err);
       toast.error(
         failure?.message ??
-          "No pudimos completar el alta del colaborador. Reintenta en unos minutos."
+          t(
+            "No pudimos completar el alta del colaborador. Reintenta en unos minutos.",
+            "We could not complete onboarding for this team member. Please retry in a few minutes."
+          )
       );
     } finally {
       setInvitingUser(false);
@@ -1188,13 +1230,17 @@ export default function CorporatePortalPage() {
       });
       toast.success(
         newStatus
-          ? "La cuenta del colaborador fue reactivada."
-          : "La cuenta del colaborador fue desactivada."
+          ? t("La cuenta del colaborador fue reactivada.", "The team member's account has been reactivated.")
+          : t("La cuenta del colaborador fue desactivada.", "The team member's account has been deactivated.")
       );
       await reloadCompanyUsers();
     } catch (err) {
       toast.error(
-        formatFriendlyError(err, "No pudimos cambiar el estado del colaborador.")
+        formatFriendlyError(
+          err,
+          t("No pudimos cambiar el estado del colaborador.", "We could not update the team member's status."),
+          isEn
+        )
       );
     } finally {
       setUpdatingUserId(null);
@@ -1214,16 +1260,22 @@ export default function CorporatePortalPage() {
         roleId,
       });
       toast.success(
-        `El permiso del colaborador cambió a ${
-          newRole === "company_admin" ? "Administrador de Empresa" : "Operador"
-        }.`
+        t(
+          `El permiso del colaborador cambió a ${
+            newRole === "company_admin" ? "Administrador de Empresa" : "Operador"
+          }.`,
+          `The team member's role was changed to ${
+            newRole === "company_admin" ? "Company Admin" : "Operator"
+          }.`
+        )
       );
       await reloadCompanyUsers();
     } catch (err) {
       toast.error(
         formatFriendlyError(
           err,
-          "No pudimos actualizar el permiso del colaborador."
+          t("No pudimos actualizar el permiso del colaborador.", "We could not update the team member's role."),
+          isEn
         )
       );
     } finally {
@@ -1231,21 +1283,18 @@ export default function CorporatePortalPage() {
     }
   };
 
-  /**
-   * Retira a un colaborador de la empresa (`deleteCompanyUser`, S8).
-   *
-   * La baja es reversible: el backend deshabilita la cuenta de Auth y borra
-   * `users/{uid}`, sin borrar la cuenta. El último administrador activo no se
-   * puede retirar, y ese rechazo se muestra con el texto del servidor, que nombra
-   * la empresa y el motivo.
-   */
   const handleDeleteUser = async (targetUser: CompanyUserRow) => {
     if (!isCompanyAdmin) return;
 
     const confirmed = window.confirm(
-      `¿Eliminar a ${targetUser.email} del equipo de la empresa?\n\n` +
-        "Su cuenta quedará deshabilitada y perderá el acceso al portal. " +
-        "Los viajes y registros anteriores se conservan."
+      t(
+        `¿Eliminar a ${targetUser.email} del equipo de la empresa?\n\n` +
+          "Su cuenta quedará deshabilitada y perderá el acceso al portal. " +
+          "Los viajes y registros anteriores se conservan.",
+        `Remove ${targetUser.email} from the company team?\n\n` +
+          "Their account will be disabled and they will lose portal access. " +
+          "Previous trips and records will be preserved."
+      )
     );
     if (!confirmed) return;
 
@@ -1254,14 +1303,18 @@ export default function CorporatePortalPage() {
       const res = await deleteCompanyUserCallable({ userId: targetUser.uid });
       const removedEmail = res.data?.email || targetUser.email;
       toast.success(
-        `El colaborador ${removedEmail} fue eliminado del equipo de la empresa.`
+        t(
+          `El colaborador ${removedEmail} fue eliminado del equipo de la empresa.`,
+          `Team member ${removedEmail} was removed from the company.`
+        )
       );
       await reloadCompanyUsers();
     } catch (err) {
       toast.error(
         formatDeleteCompanyUserError(
           err,
-          "No pudimos eliminar al colaborador. Intenta de nuevo."
+          t("No pudimos eliminar al colaborador. Intenta de nuevo.", "We could not remove the team member. Please try again."),
+          isEn
         )
       );
     } finally {
@@ -1276,12 +1329,17 @@ export default function CorporatePortalPage() {
       (liveSelectedRequest as any)?.scheduledTripId;
     if (!targetTripId) {
       toast.error(
-        "Este traslado aún se está procesando. Intenta reportar el inconveniente en unos segundos."
+        t(
+          "Este traslado aún se está procesando. Intenta reportar el inconveniente en unos segundos.",
+          "This trip is still being processed. Try reporting the issue in a few seconds."
+        )
       );
       return;
     }
     if (!incidentDesc.trim()) {
-      toast.error("Por favor escribe una breve descripción de lo ocurrido.");
+      toast.error(
+        t("Por favor escribe una breve descripción de lo ocurrido.", "Please write a brief description of what happened.")
+      );
       return;
     }
     setReportingIncident(true);
@@ -1292,7 +1350,12 @@ export default function CorporatePortalPage() {
         severity: incidentSeverity,
         description: incidentDesc.trim(),
       });
-      toast.success("Tu reporte fue enviado al equipo de operaciones de Lilo.");
+      toast.success(
+        t(
+          "Tu reporte fue enviado al equipo de operaciones de Lilo.",
+          "Your report has been sent to Lilo's operations team."
+        )
+      );
       setIncidentDesc("");
       setShowIncidentForm(false);
       const incRes = await listTripIncidentsCallable({
@@ -1302,7 +1365,11 @@ export default function CorporatePortalPage() {
       setTripIncidents(incRes.data?.incidents || []);
     } catch (err: any) {
       toast.error(
-        formatFriendlyError(err, "No pudimos enviar tu reporte en este momento.")
+        formatFriendlyError(
+          err,
+          t("No pudimos enviar tu reporte en este momento.", "We could not submit your report right now."),
+          isEn
+        )
       );
     } finally {
       setReportingIncident(false);
@@ -1310,7 +1377,12 @@ export default function CorporatePortalPage() {
   };
 
   const handleCancelRequest = async (reqId: string) => {
-    if (!window.confirm("¿Deseas cancelar esta solicitud de traslado?")) return;
+    if (
+      !window.confirm(
+        t("¿Deseas cancelar esta solicitud de traslado?", "Do you want to cancel this ride request?")
+      )
+    )
+      return;
     try {
       const target = requests.find((r) => r.id === reqId);
       const schedId = (target as any)?.scheduledTripId || target?.tripId;
@@ -1322,13 +1394,22 @@ export default function CorporatePortalPage() {
       } else if (schedId) {
         await cancelScheduledTripCallable({ scheduledTripId: schedId });
       }
-      toast.success("Tu traslado fue cancelado y el saldo ha sido liberado.");
+      toast.success(
+        t(
+          "Tu traslado fue cancelado y el saldo ha sido liberado.",
+          "Your ride was cancelled and the reserved balance has been released."
+        )
+      );
       setSelectedRequest(null);
       await reloadAdminData();
     } catch (err: any) {
       console.error("Error cancelando solicitud:", err);
       toast.error(
-        formatFriendlyError(err, "No fue posible cancelar el traslado en este momento.")
+        formatFriendlyError(
+          err,
+          t("No fue posible cancelar el traslado en este momento.", "We could not cancel the ride right now."),
+          isEn
+        )
       );
     }
   };
@@ -1340,7 +1421,7 @@ export default function CorporatePortalPage() {
         <div className="flex flex-col items-center space-y-3">
           <div className="w-9 h-9 border-3 border-[#5D87FF] border-t-transparent rounded-full animate-spin"></div>
           <p className="text-xs text-[#5A6A85] font-medium">
-            Cargando portal corporativo...
+            {t("Cargando portal corporativo...", "Loading corporate portal...")}
           </p>
         </div>
       </div>
@@ -1353,7 +1434,7 @@ export default function CorporatePortalPage() {
         <div className="flex flex-col items-center space-y-3">
           <div className="w-8 h-8 border-2 border-[#5D87FF] border-t-transparent rounded-full animate-spin"></div>
           <p className="text-xs text-[#5A6A85] font-medium">
-            Redirigiendo a inicio de sesión...
+            {t("Redirigiendo a inicio de sesión...", "Redirecting to sign in...")}
           </p>
         </div>
       </div>
@@ -1363,17 +1444,27 @@ export default function CorporatePortalPage() {
   const handleMandatoryPasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newPasswordInput.length < 8) {
-      toast.error("La contraseña corporativa debe tener al menos 8 caracteres.");
+      toast.error(
+        t(
+          "La contraseña corporativa debe tener al menos 8 caracteres.",
+          "Corporate password must be at least 8 characters long."
+        )
+      );
       return;
     }
     if (newPasswordInput !== confirmPasswordInput) {
-      toast.error("Las contraseñas no coinciden.");
+      toast.error(t("Las contraseñas no coinciden.", "Passwords do not match."));
       return;
     }
     setUpdatingPassword(true);
     try {
       await completeMandatoryPasswordChange(newPasswordInput);
-      toast.success("Contraseña configurada exitosamente. Inicia sesión con tu nueva clave.");
+      toast.success(
+        t(
+          "Contraseña configurada exitosamente. Inicia sesión con tu nueva clave.",
+          "Password set successfully. Sign in with your new password."
+        )
+      );
       setNewPasswordInput("");
       setConfirmPasswordInput("");
       router.push("/login");
@@ -1381,7 +1472,11 @@ export default function CorporatePortalPage() {
       toast.error(
         formatFriendlyError(
           err,
-          "No pudimos actualizar tu contraseña en este momento. Intenta nuevamente."
+          t(
+            "No pudimos actualizar tu contraseña en este momento. Intenta nuevamente.",
+            "We could not update your password right now. Please try again."
+          ),
+          isEn
         )
       );
     } finally {
@@ -1392,25 +1487,41 @@ export default function CorporatePortalPage() {
   if (mustChangePassword) {
     return (
       <div className="min-h-screen flex flex-col justify-center items-center bg-[#F2F6FA] p-4 font-sans">
-        <div className="w-full max-w-[460px] modern-card p-8 bg-white space-y-5">
+        <div className="w-full max-w-[460px] modern-card p-8 bg-white space-y-5 relative">
+          <button
+            type="button"
+            onClick={toggleLang}
+            className="absolute top-4 right-4 px-2.5 py-1 text-[11px] font-bold border border-[#DFE5EF] rounded-[6px] text-[#5D87FF] hover:bg-slate-50 cursor-pointer"
+          >
+            {isEn ? "EN 🇺🇸 / ES" : "ES 🇸🇻 / EN"}
+          </button>
           <div className="flex flex-col items-center text-center">
             <div className="w-12 h-12 rounded-full bg-[#ECF2FF] text-[#5D87FF] flex items-center justify-center mb-3">
               <ShieldCheck className="w-6 h-6" />
             </div>
             <h1 className="text-xl font-bold text-[#2A3547]">
-              Configura tu Contraseña Corporativa
+              {t("Configura tu Contraseña Corporativa", "Set Your Corporate Password")}
             </h1>
             <p className="text-xs text-[#5A6A85] mt-1">
-              Has iniciado sesión con una contraseña temporal asignada a{" "}
-              <strong>{company?.tradeName || user.email}</strong>. Por seguridad,
-              define tu contraseña definitiva para acceder al Portal B2B.
+              {t(
+                "Has iniciado sesión con una contraseña temporal asignada a ",
+                "You signed in with a temporary password assigned to "
+              )}
+              <strong>{company?.tradeName || user.email}</strong>
+              {t(
+                ". Por seguridad, define tu contraseña definitiva para acceder al Portal B2B.",
+                ". For security, set your permanent password to access the B2B Portal."
+              )}
             </p>
           </div>
 
           <form onSubmit={handleMandatoryPasswordSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-[#2A3547] mb-1.5">
-                Nueva Contraseña Corporativa (mín. 8 caracteres) *
+                {t(
+                  "Nueva Contraseña Corporativa (mín. 8 caracteres) *",
+                  "New Corporate Password (min. 8 characters) *"
+                )}
               </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-[#7C8FAC] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1420,7 +1531,7 @@ export default function CorporatePortalPage() {
                   autoComplete="new-password"
                   minLength={8}
                   required
-                  placeholder="Mínimo 8 caracteres"
+                  placeholder={t("Mínimo 8 caracteres", "Minimum 8 characters")}
                   value={newPasswordInput}
                   onChange={(e) => setNewPasswordInput(e.target.value)}
                   className="w-full pl-9 pr-3 py-2.5 modern-input text-sm text-[#2A3547]"
@@ -1430,7 +1541,7 @@ export default function CorporatePortalPage() {
 
             <div>
               <label className="block text-xs font-semibold text-[#2A3547] mb-1.5">
-                Confirmar Nueva Contraseña *
+                {t("Confirmar Nueva Contraseña *", "Confirm New Password *")}
               </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-[#7C8FAC] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1440,7 +1551,7 @@ export default function CorporatePortalPage() {
                   autoComplete="new-password"
                   minLength={8}
                   required
-                  placeholder="Repite tu nueva contraseña"
+                  placeholder={t("Repite tu nueva contraseña", "Repeat your new password")}
                   value={confirmPasswordInput}
                   onChange={(e) => setConfirmPasswordInput(e.target.value)}
                   className="w-full pl-9 pr-3 py-2.5 modern-input text-sm text-[#2A3547]"
@@ -1456,8 +1567,8 @@ export default function CorporatePortalPage() {
               <CheckCircle2 className="w-4 h-4" />
               <span>
                 {updatingPassword
-                  ? "Guardando contraseña..."
-                  : "Guardar Contraseña y Continuar al Portal"}
+                  ? t("Guardando contraseña...", "Saving password...")
+                  : t("Guardar Contraseña y Continuar al Portal", "Save Password & Continue to Portal")}
               </span>
             </button>
           </form>
@@ -1468,7 +1579,7 @@ export default function CorporatePortalPage() {
               onClick={() => signOut()}
               className="text-xs text-[#7C8FAC] hover:text-[#FA896B] font-medium cursor-pointer"
             >
-              Cerrar sesión ({user.email})
+              {t("Cerrar sesión", "Sign out")} ({user.email})
             </button>
           </div>
         </div>
@@ -1492,7 +1603,7 @@ export default function CorporatePortalPage() {
             />
             <div className="hidden sm:block h-6 w-px bg-[#E5EAEF]" />
             <span className="hidden sm:inline-block text-xs font-semibold uppercase tracking-wider text-[#5D87FF] bg-[#ECF2FF] px-2.5 py-1 rounded-[5px]">
-              Portal B2B · El Salvador
+              {t("Portal B2B · El Salvador", "B2B Portal · El Salvador")}
             </span>
           </div>
 
@@ -1525,7 +1636,7 @@ export default function CorporatePortalPage() {
                 setCompanyRole(e.target.value as "company_admin" | "operator" | "analyst")
               }
               className="text-xs border border-[#DFE5EF] rounded-[6px] px-2.5 py-1.5 bg-[#ECF2FF] text-[#5D87FF] font-bold"
-              title="Rol Portal Corporativo"
+              title={t("Rol Portal Corporativo", "Corporate Portal Role")}
             >
               <option value="company_admin">
                 {isEn ? "Role: Admin" : "Rol: Administrador"}
@@ -1540,7 +1651,7 @@ export default function CorporatePortalPage() {
 
             <div className="text-right hidden sm:block">
               <span className="text-sm font-semibold text-[#2A3547] block leading-tight">
-                {company?.tradeName || "Cliente Corporativo"}
+                {company?.tradeName || t("Cliente Corporativo", "Corporate Client")}
               </span>
               <span className="text-xs text-[#7C8FAC]">{user.email}</span>
             </div>
@@ -1552,7 +1663,7 @@ export default function CorporatePortalPage() {
             <button
               onClick={() => signOut()}
               className="p-2 text-[#7C8FAC] hover:text-[#FA896B] hover:bg-[#FDEDE8] rounded-[7px] transition ml-1"
-              title="Cerrar Sesión"
+              title={t("Cerrar Sesión", "Sign Out")}
             >
               <LogOut className="w-5 h-5" />
             </button>
@@ -1562,32 +1673,35 @@ export default function CorporatePortalPage() {
 
       {/* Main Container */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-7 space-y-6">
-        {/* Banner Principal con Acción Directa a Solicitar Traslado (H2.4-FE) */}
+        {/* Banner Principal */}
         <div className="bg-gradient-to-r from-[#5D87FF] to-[#4570EA] rounded-[7px] p-6 sm:p-7 text-white shadow-[0_0_2px_0_rgba(145,158,171,0.3),0_12px_24px_-4px_rgba(145,158,171,0.12)] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
             <div className="flex items-center space-x-2 mb-2">
               <span className="px-2 py-0.5 bg-white/20 rounded-[4px] text-[11px] font-semibold uppercase tracking-wider">
-                Cuenta Corporativa El Salvador
+                {t("Cuenta Corporativa El Salvador", "El Salvador Corporate Account")}
               </span>
               {company?.status === "active" && (
                 <span className="px-2 py-0.5 bg-[#13DEB9]/30 text-white border border-[#13DEB9]/40 rounded-[4px] text-[11px] font-semibold">
-                  Activa
+                  {t("Activa", "Active")}
                 </span>
               )}
               <span className="px-2 py-0.5 bg-white/20 rounded-[4px] text-[11px] font-semibold">
                 {companyRole === "company_admin"
-                  ? "Vista: Administrador Financiero"
+                  ? t("Vista: Administrador Financiero", "View: Financial Administrator")
                   : companyRole === "operator"
-                  ? "Vista: Operador (Emisión de Servicios)"
-                  : "Vista: Analista (Cuentas por Pagar)"}
+                  ? t("Vista: Operador (Emisión de Servicios)", "View: Operator (Service Booking)")
+                  : t("Vista: Analista (Cuentas por Pagar)", "View: Analyst (Accounts Payable)")}
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-              {company ? company.tradeName : "Bienvenido a Lilo B2B"}
+              {company ? company.tradeName : t("Bienvenido a Lilo B2B", "Welcome to Lilo B2B")}
             </h1>
             <p className="text-white/80 text-xs sm:text-sm mt-1">
               {company?.legalName ||
-                "Dashboard corporativo, solicitud de traslados y monitoreo en tiempo real"}
+                t(
+                  "Dashboard corporativo, solicitud de traslados y monitoreo en tiempo real",
+                  "Corporate dashboard, ride booking and real-time monitoring"
+                )}
             </p>
           </div>
 
@@ -1596,11 +1710,11 @@ export default function CorporatePortalPage() {
             className="px-4 py-2.5 bg-white text-[#5D87FF] hover:bg-slate-50 font-semibold rounded-[7px] text-xs sm:text-sm transition shadow-sm flex items-center space-x-2 shrink-0 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>Solicitar Traslado Corporativo</span>
+            <span>{t("Solicitar Traslado Corporativo", "Request Corporate Ride")}</span>
           </button>
         </div>
 
-        {/* KPIs en Tiempo Real (H2.3-FE / LO-4.2) */}
+        {/* KPIs en Tiempo Real */}
         <div
           className={`grid grid-cols-1 sm:grid-cols-2 ${
             isCompanyAdmin ? "lg:grid-cols-4" : "lg:grid-cols-3"
@@ -1609,12 +1723,14 @@ export default function CorporatePortalPage() {
           <div className="modern-card p-5 flex items-center justify-between">
             <div>
               <span className="text-[11px] font-bold text-[#5A6A85] uppercase tracking-wider block">
-                Solicitudes en Curso
+                {t("Solicitudes en Curso", "Active Requests")}
               </span>
               <span className="text-2xl font-extrabold text-[#FFAE1F] mt-1 block">
                 {kpis.inProgress}
               </span>
-              <span className="text-xs text-[#7C8FAC]">Monitoreo en vivo</span>
+              <span className="text-xs text-[#7C8FAC]">
+                {t("Monitoreo en vivo", "Live tracking")}
+              </span>
             </div>
             <div className="w-11 h-11 rounded-full bg-[#FEF5E5] text-[#FFAE1F] flex items-center justify-center">
               <Clock className="w-5 h-5" />
@@ -1624,13 +1740,16 @@ export default function CorporatePortalPage() {
           <div className="modern-card p-5 flex items-center justify-between">
             <div>
               <span className="text-[11px] font-bold text-[#5A6A85] uppercase tracking-wider block">
-                Traslados Completados
+                {t("Traslados Completados", "Completed Rides")}
               </span>
               <span className="text-2xl font-extrabold text-[#13DEB9] mt-1 block">
                 {kpis.completed}
               </span>
               <span className="text-xs text-[#7C8FAC]">
-                De {filteredRequests.length} registrados
+                {t(
+                  `De ${filteredRequests.length} registrados`,
+                  `Out of ${filteredRequests.length} total`
+                )}
               </span>
             </div>
             <div className="w-11 h-11 rounded-full bg-[#E6FFFA] text-[#13DEB9] flex items-center justify-center">
@@ -1642,13 +1761,13 @@ export default function CorporatePortalPage() {
             <div className="modern-card p-5 flex items-center justify-between">
               <div>
                 <span className="text-[11px] font-bold text-[#5A6A85] uppercase tracking-wider block">
-                  Gasto Acumulado (USD)
+                  {t("Gasto Acumulado (USD)", "Accumulated Spend (USD)")}
                 </span>
                 <span className="text-2xl font-extrabold text-[#5D87FF] mt-1 block">
                   ${kpis.totalSpend.toFixed(2)}
                 </span>
                 <span className="text-xs text-[#7C8FAC]">
-                  Saldo cuenta: ${(company?.balance || 0).toFixed(2)}
+                  {t("Saldo cuenta:", "Account balance:")} ${(company?.balance || 0).toFixed(2)}
                 </span>
               </div>
               <div className="w-11 h-11 rounded-full bg-[#ECF2FF] text-[#5D87FF] flex items-center justify-center">
@@ -1660,13 +1779,13 @@ export default function CorporatePortalPage() {
           <div className="modern-card p-5 flex items-center justify-between">
             <div>
               <span className="text-[11px] font-bold text-[#5A6A85] uppercase tracking-wider block">
-                Kilómetros Recorridos
+                {t("Kilómetros Recorridos", "Kilometers Driven")}
               </span>
               <span className="text-2xl font-extrabold text-[#2A3547] mt-1 block">
                 {kpis.totalKm} km
               </span>
               <span className="text-xs text-[#7C8FAC]">
-                Tarifa oficial El Salvador
+                {t("Tarifa oficial El Salvador", "Official El Salvador rate")}
               </span>
             </div>
             <div className="w-11 h-11 rounded-full bg-[#E8F7FF] text-[#49BEFF] flex items-center justify-center">
@@ -1678,33 +1797,39 @@ export default function CorporatePortalPage() {
         {/* Centros de Costo y Techo de Consumo (Solo Administrador de Empresa) */}
         {isCompanyAdmin && costCenters.length > 0 && (
           <div className="modern-card p-6">
-            <div className="flex items-center justify-between mb-4 pb-3 border-b border-[#E5EAEF]">
+            <div className="flex items-center justify-between mb-4 pb-3 border-b border-[#E5EAEF] flex-wrap gap-2">
               <div>
                 <h2 className="text-base font-bold text-[#2A3547]">
-                  Centros de Costo y Límite de Consumo
+                  {t("Centros de Costo y Límite de Consumo", "Cost Centers & Spending Caps")}
                 </h2>
                 <p className="text-xs text-[#7C8FAC]">
-                  Consulta el límite presupuestario y el saldo disponible por centro de costo. Para modificar un límite, contacta a Lilo.
+                  {t(
+                    "Consulta el límite presupuestario y el saldo disponible por centro de costo. Para modificar un límite, contacta a Lilo.",
+                    "Review budget limits and available balance per cost center. To modify a limit, contact Lilo."
+                  )}
                 </p>
               </div>
               <div className="flex items-center space-x-2">
                 <span className="text-xs font-semibold text-[#5D87FF] bg-[#ECF2FF] px-2.5 py-1 rounded">
-                  Cadencia: {company?.billingPeriod || "monthly"}
+                  {t("Cadencia:", "Cadence:")}{" "}
+                  {CADENCE_LABELS_MAP[company?.billingPeriod || "monthly"]
+                    ? isEn
+                      ? CADENCE_LABELS_MAP[company?.billingPeriod || "monthly"].en
+                      : CADENCE_LABELS_MAP[company?.billingPeriod || "monthly"].es
+                    : company?.billingPeriod || "monthly"}
                 </span>
                 <button
                   type="button"
                   onClick={() => setShowRequestCCModal(true)}
                   className="text-xs font-semibold text-white bg-[#5D87FF] hover:bg-[#4570EA] px-3 py-1 rounded cursor-pointer transition-colors"
                 >
-                  + Solicitar Centro
+                  {t("+ Solicitar Centro", "+ Request Cost Center")}
                 </button>
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {costCenters.map((cc) => {
-                // F6: el techo es `budgetLimit` y nada más. `monthlyBudget` es un campo
-                // legado; usarlo como respaldo mostraba un techo que el backend no aplica.
                 const limitVal =
                   typeof cc.budgetLimit === "number" && Number.isFinite(cc.budgetLimit)
                     ? cc.budgetLimit
@@ -1733,20 +1858,20 @@ export default function CorporatePortalPage() {
                         }`}
                       >
                         {isUnlimited
-                          ? "SIN LÍMITE"
-                          : `Techo: $${Number(limitVal).toFixed(2)}`}
+                          ? t("SIN LÍMITE", "UNLIMITED")
+                          : `${t("Techo:", "Cap:")} $${Number(limitVal).toFixed(2)}`}
                       </span>
                     </div>
 
                     <div className="text-[#5A6A85] flex justify-between">
-                      <span>Consumido + Reservado:</span>
+                      <span>{t("Consumido + Reservado:", "Spent + Reserved:")}</span>
                       <span className="font-bold text-[#2A3547]">
                         ${used.toFixed(2)} USD
                       </span>
                     </div>
 
                     <div className="text-[#5A6A85] flex justify-between">
-                      <span>Saldo Disponible:</span>
+                      <span>{t("Saldo Disponible:", "Available Balance:")}</span>
                       <span
                         className={`font-bold ${
                           isUnlimited
@@ -1757,13 +1882,13 @@ export default function CorporatePortalPage() {
                         }`}
                       >
                         {isUnlimited
-                          ? "SIN LÍMITE"
+                          ? t("SIN LÍMITE", "UNLIMITED")
                           : `$${(available ?? 0).toFixed(2)} USD`}
                       </span>
                     </div>
 
                     <div className="text-[#5A6A85] flex justify-between">
-                      <span>Cadencia vigente:</span>
+                      <span>{t("Cadencia vigente:", "Current cadence:")}</span>
                       <span className="font-semibold text-[#2A3547]">
                         {(() => {
                           const eff =
@@ -1771,30 +1896,26 @@ export default function CorporatePortalPage() {
                             cc.budgetPeriod ||
                             company?.billingPeriod ||
                             "monthly";
-                          const labels: Record<string, string> = {
-                            daily: "Diaria",
-                            weekly: "Semanal",
-                            "semi-monthly": "Quincenal",
-                            monthly: "Mensual",
-                          };
-                          return labels[eff] || eff;
+                          const entry = CADENCE_LABELS_MAP[eff];
+                          return entry ? (isEn ? entry.en : entry.es) : eff;
                         })()}
                       </span>
                     </div>
 
                     {cc.budgetPeriodPending && (
                       <div className="px-2.5 py-1.5 rounded bg-[#FEF5E5] border border-[#FDE68A] text-[11px] font-semibold text-[#92400E]">
-                        Cambio programado: pasa a{" "}
-                        {({
-                          daily: "Diaria",
-                          weekly: "Semanal",
-                          "semi-monthly": "Quincenal",
-                          monthly: "Mensual",
-                        } as Record<string, string>)[
-                          cc.budgetPeriodPending.budgetPeriod
-                        ] || cc.budgetPeriodPending.budgetPeriod}{" "}
-                        el{" "}
-                        {new Intl.DateTimeFormat("es-SV", {
+                        {t("Cambio programado: pasa a ", "Scheduled change: switches to ")}
+                        {(() => {
+                          const entry =
+                            CADENCE_LABELS_MAP[cc.budgetPeriodPending.budgetPeriod];
+                          return entry
+                            ? isEn
+                              ? entry.en
+                              : entry.es
+                            : cc.budgetPeriodPending.budgetPeriod;
+                        })()}{" "}
+                        {t("el", "on")}{" "}
+                        {new Intl.DateTimeFormat(isEn ? "en-US" : "es-SV", {
                           day: "numeric",
                           month: "short",
                           year: "numeric",
@@ -1804,7 +1925,10 @@ export default function CorporatePortalPage() {
                     )}
 
                     <div className="pt-1.5 border-t border-[#E5EAEF] text-[11px] text-[#7C8FAC]">
-                      Para aumentar o disminuir este límite, contacta a Lilo.
+                      {t(
+                        "Para aumentar o disminuir este límite, contacta a Lilo.",
+                        "To increase or decrease this limit, contact Lilo."
+                      )}
                     </div>
                   </div>
                 );
@@ -1815,7 +1939,10 @@ export default function CorporatePortalPage() {
             {costCentreRequests.length > 0 && (
               <div className="mt-5 pt-4 border-t border-[#E5EAEF]">
                 <h3 className="text-xs font-bold text-[#5A6A85] uppercase tracking-wider mb-2">
-                  Solicitudes de Extensión Presupuestaria (CF-84)
+                  {t(
+                    "Solicitudes de Extensión Presupuestaria (CF-84)",
+                    "Budget Extension & Cost Center Requests (CF-84)"
+                  )}
                 </h3>
                 <div className="space-y-2">
                   {costCentreRequests.map((req) => (
@@ -1826,10 +1953,15 @@ export default function CorporatePortalPage() {
                       <div>
                         <span className="font-bold text-[#2A3547]">{req.proposedName}</span>
                         <span className="text-[#7C8FAC] ml-2">
-                          {req.proposedBudgetLimit ? `Techo propuesto: $${req.proposedBudgetLimit}` : "Sin techo"} · {new Date(req.requestedAt).toLocaleDateString()}
+                          {req.proposedBudgetLimit
+                            ? `${t("Techo propuesto:", "Proposed cap:")} $${req.proposedBudgetLimit}`
+                            : t("Sin techo", "No cap")}{" "}
+                          · {new Date(req.requestedAt).toLocaleDateString(isEn ? "en-US" : "es-SV")}
                         </span>
                         {req.status === "rejected" && req.rejectionReason && (
-                          <p className="text-[11px] text-red-600 mt-0.5">Motivo de rechazo: {req.rejectionReason}</p>
+                          <p className="text-[11px] text-red-600 mt-0.5">
+                            {t("Motivo de rechazo:", "Rejection reason:")} {req.rejectionReason}
+                          </p>
                         )}
                       </div>
                       <span
@@ -1841,7 +1973,11 @@ export default function CorporatePortalPage() {
                             : "bg-amber-100 text-amber-800"
                         }`}
                       >
-                        {req.status === "pending" ? "Pendiente Aprobación" : req.status === "approved" ? "Aprobado" : "Rechazado"}
+                        {req.status === "pending"
+                          ? t("Pendiente Aprobación", "Pending Approval")
+                          : req.status === "approved"
+                          ? t("Aprobado", "Approved")
+                          : t("Rechazado", "Rejected")}
                       </span>
                     </div>
                   ))}
@@ -1854,27 +1990,33 @@ export default function CorporatePortalPage() {
         {/* Tarifas Corporativas (CF-45) y Directorio de Viajeros (CF-47) — Solo Admin */}
         {isCompanyAdmin && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Tarifas por Categoría (listCompanyRates — CF-45) */}
+            {/* Tarifas por Categoría */}
             <div className="modern-card p-6 space-y-4">
               <div className="flex items-center justify-between border-b border-[#E5EAEF] pb-3">
                 <div>
                   <h2 className="text-base font-bold text-[#2A3547]">
-                    Tarifas Vigentes por Categoría (CF-45)
+                    {t("Tarifas Vigentes por Categoría (CF-45)", "Active Rates by Category (CF-45)")}
                   </h2>
                   <p className="text-xs text-[#7C8FAC]">
-                    Tarifa negociada por contrato o precio base del país
+                    {t(
+                      "Tarifa negociada por contrato o precio base del país",
+                      "Contract negotiated rate or base country price"
+                    )}
                   </p>
                 </div>
                 {periodSummary && (
                   <span className="text-[11px] font-semibold bg-[#E6FFFA] text-[#0D9488] px-2.5 py-1 rounded">
-                    Facturable Periodo: ${Number(periodSummary.billableTotal || 0).toFixed(2)} USD
+                    {t("Facturable Periodo:", "Period Billable:")} ${Number(periodSummary.billableTotal || 0).toFixed(2)} USD
                   </span>
                 )}
               </div>
 
               {companyRates.length === 0 ? (
                 <p className="text-xs text-[#7C8FAC]">
-                  Las tarifas por categoría se resuelven automáticamente desde el motor B2B al cotizar.
+                  {t(
+                    "Las tarifas por categoría se resuelven automáticamente desde el motor B2B al cotizar.",
+                    "Category rates are resolved automatically by the B2B pricing engine on quote."
+                  )}
                 </p>
               ) : (
                 <div className="space-y-2">
@@ -1902,7 +2044,9 @@ export default function CorporatePortalPage() {
                               : "bg-[#FEF5E5] text-[#D97706]"
                           }`}
                         >
-                          {r.hasNegotiatedRate ? "Tarifa negociada" : "Precio de país"}
+                          {r.hasNegotiatedRate
+                            ? t("Tarifa negociada", "Negotiated rate")
+                            : t("Precio de país", "Country base rate")}
                         </span>
                       </div>
                     </div>
@@ -1911,19 +2055,22 @@ export default function CorporatePortalPage() {
               )}
             </div>
 
-            {/* Directorio de Viajeros Corporativos (CF-47) */}
+            {/* Directorio de Viajeros Corporativos */}
             <div className="modern-card p-6 space-y-4">
               <div className="flex items-center justify-between border-b border-[#E5EAEF] pb-3">
                 <div>
                   <h2 className="text-base font-bold text-[#2A3547]">
-                    Directorio de Viajeros Corporativos (CF-47)
+                    {t("Directorio de Viajeros Corporativos (CF-47)", "Corporate Travelers Directory (CF-47)")}
                   </h2>
                   <p className="text-xs text-[#7C8FAC]">
-                    Alta y retiro de viajeros autorizados para reservas B2B
+                    {t(
+                      "Alta y retiro de viajeros autorizados para reservas B2B",
+                      "Add or remove authorized travelers for B2B bookings"
+                    )}
                   </p>
                 </div>
                 <span className="text-xs font-bold text-[#5D87FF] bg-[#ECF2FF] px-2.5 py-1 rounded">
-                  {travellersList.filter((t) => t.active).length} activos
+                  {travellersList.filter((tItem) => tItem.active).length} {t("activos", "active")}
                 </span>
               </div>
 
@@ -1933,7 +2080,7 @@ export default function CorporatePortalPage() {
               >
                 <input
                   type="text"
-                  placeholder="Nombre completo *"
+                  placeholder={t("Nombre completo *", "Full name *")}
                   value={newTravName}
                   onChange={(e) => setNewTravName(e.target.value)}
                   className="border border-[#DFE5EF] rounded px-2.5 py-1.5 bg-white"
@@ -1941,7 +2088,7 @@ export default function CorporatePortalPage() {
                 />
                 <input
                   type="text"
-                  placeholder="Teléfono (+503 7000-0000)"
+                  placeholder={t("Teléfono (+503 7000-0000)", "Phone (+503 7000-0000)")}
                   value={newTravPhone}
                   onChange={(e) => setNewTravPhone(e.target.value)}
                   className="border border-[#DFE5EF] rounded px-2.5 py-1.5 bg-white"
@@ -1949,7 +2096,7 @@ export default function CorporatePortalPage() {
                 <div className="flex space-x-1.5">
                   <input
                     type="text"
-                    placeholder="DUI opcional"
+                    placeholder={t("DUI opcional", "Optional ID")}
                     value={newTravDoc}
                     onChange={(e) => setNewTravDoc(e.target.value)}
                     className="w-full border border-[#DFE5EF] rounded px-2.5 py-1.5 bg-white"
@@ -1959,7 +2106,7 @@ export default function CorporatePortalPage() {
                     disabled={creatingTraveller}
                     className="px-3 py-1.5 bg-[#5D87FF] text-white font-bold rounded shrink-0 cursor-pointer disabled:opacity-50"
                   >
-                    + Alta
+                    {t("+ Alta", "+ Add")}
                   </button>
                 </div>
               </form>
@@ -1967,7 +2114,10 @@ export default function CorporatePortalPage() {
               <div className="max-h-44 overflow-y-auto divide-y divide-[#E5EAEF] text-xs">
                 {travellersList.length === 0 ? (
                   <p className="text-xs text-[#7C8FAC] py-2">
-                    No hay viajeros registrados aún. Agrega el primero arriba.
+                    {t(
+                      "No hay viajeros registrados aún. Agrega el primero arriba.",
+                      "No travelers registered yet. Add the first one above."
+                    )}
                   </p>
                 ) : (
                   travellersList.map((tr) => (
@@ -1980,7 +2130,7 @@ export default function CorporatePortalPage() {
                           {tr.name}
                         </span>
                         <span className="text-[#7C8FAC] ml-2">
-                          {tr.phone || "Sin teléfono"}
+                          {tr.phone || t("Sin teléfono", "No phone")}
                           {tr.documentNumber ? ` · DUI ${tr.documentNumber}` : ""}
                         </span>
                       </div>
@@ -1993,7 +2143,9 @@ export default function CorporatePortalPage() {
                             : "bg-[#FDEDE8] text-[#FA896B]"
                         }`}
                       >
-                        {tr.active ? "Activo (Retirar)" : "Inactivo (Reactivar)"}
+                        {tr.active
+                          ? t("Activo (Retirar)", "Active (Disable)")
+                          : t("Inactivo (Reactivar)", "Inactive (Reactivate)")}
                       </button>
                     </div>
                   ))
@@ -2001,7 +2153,7 @@ export default function CorporatePortalPage() {
               </div>
             </div>
 
-            {/* Gestión de Usuarios y Roles Corporativos (CF-39 / CF-44) */}
+            {/* Gestión de Usuarios y Roles Corporativos */}
             <div className="modern-card p-6 lg:col-span-2 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5EAEF] pb-3">
                 <div className="flex items-center space-x-3">
@@ -2010,21 +2162,29 @@ export default function CorporatePortalPage() {
                   </div>
                   <div>
                     <h2 className="text-base font-bold text-[#2A3547] flex items-center gap-2">
-                      <span>Equipo Corporativo y Gestión de Roles (CF-39 / CF-44)</span>
+                      <span>
+                        {t(
+                          "Equipo Corporativo y Gestión de Roles (CF-39 / CF-44)",
+                          "Corporate Team & Role Management (CF-39 / CF-44)"
+                        )}
+                      </span>
                       <span className="text-[10px] font-bold uppercase tracking-wider bg-[#ECF2FF] text-[#5D87FF] px-2 py-0.5 rounded-full">
-                        Empresa
+                        {t("Empresa", "Company")}
                       </span>
                     </h2>
                     <p className="text-xs text-[#7C8FAC]">
-                      Administra los colaboradores con acceso al portal de tu empresa ({company?.tradeName || company?.name}).
-                      Las invitaciones envían un enlace de activación seguro a <span className="font-mono text-[#5D87FF]">/establecer-clave</span>.
+                      {t(
+                        `Administra los colaboradores con acceso al portal de tu empresa (${company?.tradeName || company?.name}). Las invitaciones envían un enlace de activación seguro a `,
+                        `Manage team members with portal access for your company (${company?.tradeName || company?.name}). Invitations send a secure activation link to `
+                      )}
+                      <span className="font-mono text-[#5D87FF]">/establecer-clave</span>.
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-center space-x-3">
                   <span className="text-xs font-semibold text-[#7C8FAC]">
-                    {companyUsers.filter((u) => u.isActive).length} activos / {companyUsers.length} total
+                    {companyUsers.filter((u) => u.isActive).length} {t("activos", "active")} / {companyUsers.length} total
                   </span>
                   <button
                     type="button"
@@ -2032,7 +2192,7 @@ export default function CorporatePortalPage() {
                     className="px-3.5 py-2 bg-[#5D87FF] hover:bg-[#4570EA] text-white rounded-[6px] text-xs font-semibold flex items-center space-x-1.5 cursor-pointer shadow-sm transition"
                   >
                     <UserPlus className="w-4 h-4" />
-                    <span>Invitar Empleado</span>
+                    <span>{t("Invitar Empleado", "Invite Employee")}</span>
                   </button>
                 </div>
               </div>
@@ -2042,38 +2202,39 @@ export default function CorporatePortalPage() {
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-[#E5EAEF] text-[#7C8FAC] font-semibold">
-                      <th className="py-2.5 px-3">Colaborador</th>
-                      <th className="py-2.5 px-3">Correo Electrónico</th>
-                      <th className="py-2.5 px-3">Rol Corporativo</th>
-                      <th className="py-2.5 px-3">Estado</th>
-                      <th className="py-2.5 px-3 text-right">Acciones</th>
+                      <th className="py-2.5 px-3">{t("Colaborador", "Team Member")}</th>
+                      <th className="py-2.5 px-3">{t("Correo Electrónico", "Email Address")}</th>
+                      <th className="py-2.5 px-3">{t("Rol Corporativo", "Corporate Role")}</th>
+                      <th className="py-2.5 px-3">{t("Estado", "Status")}</th>
+                      <th className="py-2.5 px-3 text-right">{t("Acciones", "Actions")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E5EAEF]">
                     {loadingCompanyUsers && companyUsers.length === 0 ? (
                       <tr>
                         <td colSpan={5} className="py-6 text-center text-[#7C8FAC]">
-                          Cargando colaboradores...
+                          {t("Cargando colaboradores...", "Loading team members...")}
                         </td>
                       </tr>
                     ) : companyUsers.length === 0 ? (
                       <tr>
                         <td colSpan={5} className="py-6 text-center text-[#7C8FAC]">
-                          No hay colaboradores registrados. Haz clic en "Invitar Empleado" para agregar miembros al equipo.
+                          {t(
+                            'No hay colaboradores registrados. Haz clic en "Invitar Empleado" para agregar miembros al equipo.',
+                            'No team members registered yet. Click "Invite Employee" to add members to your team.'
+                          )}
                         </td>
                       </tr>
                     ) : (
                       companyUsers.map((u) => {
                         const isSelf = u.email.toLowerCase() === user?.email?.toLowerCase();
                         const isUpdating = updatingUserId === u.uid;
-                        // «s/d» es la respuesta cuando el listado no publica el dato
-                        // (`CF-101`): no se inventa un rol, un estado ni un nombre.
                         const roleLabel =
                           u.companyRole === "company_admin"
-                            ? "Administrador de Empresa"
+                            ? t("Administrador de Empresa", "Company Admin")
                             : u.companyRole === "operador"
-                            ? "Operador de Traslados"
-                            : "s/d";
+                            ? t("Operador de Traslados", "Ride Operator")
+                            : t("s/d", "N/A");
                         const roleClass =
                           u.companyRole === "company_admin"
                             ? "bg-[#EDE9FE] text-[#6D28D9]"
@@ -2082,10 +2243,10 @@ export default function CorporatePortalPage() {
                             : "bg-[#F2F6FA] text-[#5A6A85]";
                         const statusLabel =
                           u.isActive === true
-                            ? "Activo"
+                            ? t("Activo", "Active")
                             : u.isActive === false
-                            ? "Inactivo"
-                            : "s/d";
+                            ? t("Inactivo", "Inactive")
+                            : t("s/d", "N/A");
                         const statusClass =
                           u.isActive === true
                             ? "bg-[#E6FFFA] text-[#0D9488]"
@@ -2103,10 +2264,10 @@ export default function CorporatePortalPage() {
                             <td className="py-3 px-3 font-semibold text-[#2A3547]">
                               {u.firstName || u.lastName
                                 ? `${u.firstName || ""} ${u.lastName || ""}`.trim()
-                                : "s/d"}
+                                : t("s/d", "N/A")}
                               {isSelf && (
                                 <span className="ml-2 text-[10px] font-bold bg-[#ECF2FF] text-[#5D87FF] px-1.5 py-0.5 rounded">
-                                  Tú
+                                  {t("Tú", "You")}
                                 </span>
                               )}
                             </td>
@@ -2149,9 +2310,15 @@ export default function CorporatePortalPage() {
                                           )
                                         }
                                         className="px-2 py-1 text-[11px] font-semibold border border-[#DFE5EF] hover:bg-[#F2F6FA] text-[#2A3547] rounded cursor-pointer transition disabled:opacity-50"
-                                        title="Cambiar rol entre Operador y Administrador"
+                                        title={t(
+                                          "Cambiar rol entre Operador y Administrador",
+                                          "Switch role between Operator and Admin"
+                                        )}
                                       >
-                                        Cambiar a {u.companyRole === "company_admin" ? "Operador" : "Admin"}
+                                        {t("Cambiar a", "Switch to")}{" "}
+                                        {u.companyRole === "company_admin"
+                                          ? t("Operador", "Operator")
+                                          : t("Admin", "Admin")}
                                       </button>
                                     )}
                                     {typeof u.isActive === "boolean" && (
@@ -2165,24 +2332,25 @@ export default function CorporatePortalPage() {
                                             : "bg-[#E6FFFA] text-[#0D9488] hover:bg-[#CCFBEF]"
                                         }`}
                                       >
-                                        {u.isActive ? "Desactivar" : "Reactivar"}
+                                        {u.isActive
+                                          ? t("Desactivar", "Deactivate")
+                                          : t("Reactivar", "Reactivate")}
                                       </button>
                                     )}
                                   </>
                                 )}
-                                {/* S8: la baja es del administrador de la empresa. El
-                                    último administrador activo no se puede retirar, y
-                                    ese rechazo lo dice el backend, con el nombre de la
-                                    empresa. */}
                                 {isCompanyAdmin && (
                                   <button
                                     type="button"
                                     disabled={isUpdating}
                                     onClick={() => handleDeleteUser(u)}
                                     className="px-2 py-1 text-[11px] font-bold rounded cursor-pointer transition disabled:opacity-50 border border-[#FA896B] text-[#FA896B] hover:bg-[#FDEDE8]"
-                                    title="Eliminar al colaborador de la empresa (su cuenta de acceso queda deshabilitada)"
+                                    title={t(
+                                      "Eliminar al colaborador de la empresa (su cuenta de acceso queda deshabilitada)",
+                                      "Remove team member from company (their portal access is disabled)"
+                                    )}
                                   >
-                                    Eliminar
+                                    {t("Eliminar", "Remove")}
                                   </button>
                                 )}
                               </div>
@@ -2203,17 +2371,26 @@ export default function CorporatePortalPage() {
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5 pb-3 border-b border-[#E5EAEF]">
             <div>
               <h2 className="text-base font-bold text-[#2A3547]">
-                Solicitudes y Monitoreo en Tiempo Real (H2.4 / H2.5)
+                {t(
+                  "Solicitudes y Monitoreo en Tiempo Real (H2.4 / H2.5)",
+                  "Requests & Real-Time Monitoring (H2.4 / H2.5)"
+                )}
               </h2>
               <p className="text-xs text-[#7C8FAC]">
-                Seguimiento en vivo conectado a Firebase Realtime Database (Solicitada → Asignada → En Camino → En Punto → En Curso → Completado)
+                {t(
+                  "Seguimiento en vivo conectado a Firebase Realtime Database (Solicitada → Asignada → En Camino → En Punto → En Curso → Completado)",
+                  "Live tracking connected to Firebase Realtime Database (Requested → Assigned → En Route → Arrived → In Progress → Completed)"
+                )}
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <input
                 type="text"
-                placeholder="Buscar por folio, origen, destino o conductor..."
+                placeholder={t(
+                  "Buscar por folio, origen, destino o conductor...",
+                  "Search by ref, origin, destination or driver..."
+                )}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="text-xs border border-[#DFE5EF] rounded-[6px] px-3 py-2 bg-white text-[#2A3547] min-w-[240px]"
@@ -2224,16 +2401,16 @@ export default function CorporatePortalPage() {
                 onChange={(e) => setStatusFilter(e.target.value)}
                 className="text-xs border border-[#DFE5EF] rounded-[6px] px-3 py-2 bg-white text-[#2A3547]"
               >
-                <option value="all">Todos los estados</option>
-                <option value="pending_approval">Pendiente de Aprobación</option>
-                <option value="available">Buscando Conductor</option>
-                <option value="offered">Ofrecida a un Conductor</option>
-                <option value="driver_rejected">Rechazada por el Conductor</option>
-                <option value="driver_assigned">Conductor Asignado</option>
-                <option value="dispatched">Despachada (en Viaje)</option>
-                <option value="completed">Completada</option>
-                <option value="expired">Vencida</option>
-                <option value="cancelled">Cancelada</option>
+                <option value="all">{t("Todos los estados", "All statuses")}</option>
+                <option value="pending_approval">{t("Pendiente de Aprobación", "Pending Approval")}</option>
+                <option value="available">{t("Buscando Conductor", "Finding Driver")}</option>
+                <option value="offered">{t("Ofrecida a un Conductor", "Offered to Driver")}</option>
+                <option value="driver_rejected">{t("Rechazada por el Conductor", "Rejected by Driver")}</option>
+                <option value="driver_assigned">{t("Conductor Asignado", "Driver Assigned")}</option>
+                <option value="dispatched">{t("Despachada (en Viaje)", "Dispatched (In Transit)")}</option>
+                <option value="completed">{t("Completada", "Completed")}</option>
+                <option value="expired">{t("Vencida", "Expired")}</option>
+                <option value="cancelled">{t("Cancelada", "Cancelled")}</option>
               </select>
 
               <select
@@ -2241,9 +2418,9 @@ export default function CorporatePortalPage() {
                 onChange={(e) => setPeriodFilter(e.target.value as any)}
                 className="text-xs border border-[#DFE5EF] rounded-[6px] px-3 py-2 bg-white text-[#2A3547]"
               >
-                <option value="week">Últimos 7 días</option>
-                <option value="month">Últimos 30 días</option>
-                <option value="all">Todo el historial</option>
+                <option value="week">{t("Últimos 7 días", "Last 7 days")}</option>
+                <option value="month">{t("Últimos 30 días", "Last 30 days")}</option>
+                <option value="all">{t("Todo el historial", "All history")}</option>
               </select>
 
               <button
@@ -2251,28 +2428,34 @@ export default function CorporatePortalPage() {
                 className="px-3.5 py-2 bg-[#5D87FF] text-white hover:bg-[#4570EA] rounded-[6px] text-xs font-semibold flex items-center space-x-1.5 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Nueva Solicitud</span>
+                <span>{t("Nueva Solicitud", "New Request")}</span>
               </button>
             </div>
           </div>
 
           {loadingRequests ? (
             <div className="py-10 text-center text-xs text-[#7C8FAC]">
-              Sincronizando solicitudes en tiempo real...
+              {t("Sincronizando solicitudes en tiempo real...", "Syncing requests in real time...")}
             </div>
           ) : filteredRequests.length === 0 ? (
             <div className="py-10 text-center">
               <p className="text-sm font-semibold text-[#5A6A85]">
-                No tienes solicitudes de traslado en este periodo
+                {t(
+                  "No tienes solicitudes de traslado en este periodo",
+                  "You have no ride requests in this period"
+                )}
               </p>
               <p className="text-xs text-[#7C8FAC] mt-1 mb-4">
-                Solicita un vehículo SUV, Pick-up Doble Cabina o Microbús con tarifa corporativa garantizada.
+                {t(
+                  "Solicita un vehículo SUV, Pick-up Doble Cabina o Microbús con tarifa corporativa garantizada.",
+                  "Request an SUV, Double-Cab Pickup, or Minibus with guaranteed corporate pricing."
+                )}
               </p>
               <button
                 onClick={() => router.push("/solicitudes/nueva")}
                 className="px-4 py-2 bg-[#5D87FF] text-white rounded-[6px] text-xs font-semibold"
               >
-                Solicitar Primer Traslado
+                {t("Solicitar Primer Traslado", "Request First Ride")}
               </button>
             </div>
           ) : (
@@ -2280,18 +2463,18 @@ export default function CorporatePortalPage() {
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-[#E5EAEF] text-[#5A6A85] uppercase">
-                    <th className="py-3 px-3 font-semibold">Folio / Modalidad</th>
-                    <th className="py-3 px-3 font-semibold">Centro de Costo</th>
-                    <th className="py-3 px-3 font-semibold">Ruta & Paradas</th>
-                    <th className="py-3 px-3 font-semibold">Vehículo & Pasajeros</th>
-                    <th className="py-3 px-3 font-semibold">Conductor Asignado</th>
+                    <th className="py-3 px-3 font-semibold">{t("Folio / Modalidad", "Ref / Mode")}</th>
+                    <th className="py-3 px-3 font-semibold">{t("Centro de Costo", "Cost Center")}</th>
+                    <th className="py-3 px-3 font-semibold">{t("Ruta & Paradas", "Route & Stops")}</th>
+                    <th className="py-3 px-3 font-semibold">{t("Vehículo & Pasajeros", "Vehicle & Passengers")}</th>
+                    <th className="py-3 px-3 font-semibold">{t("Conductor Asignado", "Assigned Driver")}</th>
                     {isCompanyAdmin && (
                       <th className="py-3 px-3 font-semibold text-right">
-                        Tarifa USD
+                        {t("Tarifa USD", "Fare USD")}
                       </th>
                     )}
-                    <th className="py-3 px-3 font-semibold text-center">Estado en Vivo</th>
-                    <th className="py-3 px-3 font-semibold text-right">Monitoreo</th>
+                    <th className="py-3 px-3 font-semibold text-center">{t("Estado en Vivo", "Live Status")}</th>
+                    <th className="py-3 px-3 font-semibold text-right">{t("Monitoreo", "Monitoring")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5EAEF]">
@@ -2307,38 +2490,38 @@ export default function CorporatePortalPage() {
                             {req.folio}
                           </span>
                           <span className="text-[11px] text-[#7C8FAC]">
-                            {req.isImmediate ? "Inmediato" : "Programado"} ·{" "}
-                            {req.roundTrip ? "Ida y Vuelta" : "Solo Ida"}
+                            {req.isImmediate ? t("Inmediato", "Immediate") : t("Programado", "Scheduled")} ·{" "}
+                            {req.roundTrip ? t("Ida y Vuelta", "Round Trip") : t("Solo Ida", "One Way")}
                           </span>
                         </td>
                         <td className="py-3.5 px-3 font-medium text-[#2A3547]">
                           {req.costCenterName || "General"}
                           {req.travellerName && (
                             <span className="block text-[10px] text-[#5D87FF]">
-                              Viajero: {req.travellerName}
+                              {t("Viajero:", "Traveler:")} {req.travellerName}
                             </span>
                           )}
                         </td>
                         <td className="py-3.5 px-3 max-w-[260px]">
                           <div className="truncate font-medium text-[#2A3547]">
-                            <strong>Origen:</strong> {req.origin?.address}
+                            <strong>{t("Origen:", "Origin:")}</strong> {req.origin?.address}
                           </div>
                           {req.stops && req.stops.length > 0 && (
                             <div className="text-[11px] text-[#5D87FF] font-semibold">
-                              + {req.stops.length} parada(s) intermedia(s)
+                              + {req.stops.length} {t("parada(s) intermedia(s)", "intermediate stop(s)")}
                             </div>
                           )}
                           <div className="truncate text-[#7C8FAC]">
-                            <strong>Destino:</strong> {req.destination?.address}
+                            <strong>{t("Destino:", "Destination:")}</strong> {req.destination?.address}
                           </div>
                         </td>
                         <td className="py-3.5 px-3">
                           <span className="px-2 py-0.5 rounded bg-[#ECF2FF] text-[#5D87FF] font-bold uppercase text-[10px]">
-                            {(req.categoryName || req.vehicleCategory || "Sin categoría").toUpperCase()} · {req.passengersCount} pax
+                            {(req.categoryName || req.vehicleCategory || t("Sin categoría", "Uncategorized")).toUpperCase()} · {req.passengersCount} pax
                           </span>
                           {req.hasCargo && (
                             <span className="block text-[10px] text-[#FFAE1F] font-semibold mt-0.5">
-                              Con Carga / Equipaje
+                              {t("Con Carga / Equipaje", "With Cargo / Luggage")}
                             </span>
                           )}
                         </td>
@@ -2360,10 +2543,10 @@ export default function CorporatePortalPage() {
                               {req.status === "available" ||
                               req.status === "offered" ||
                               req.status === "driver_rejected"
-                                ? "Buscando conductor..."
+                                ? t("Buscando conductor...", "Finding driver...")
                                 : req.status === "pending_approval"
-                                ? "Pendiente de aprobación"
-                                : "Sin asignar"}
+                                ? t("Pendiente de aprobación", "Pending approval")
+                                : t("Sin asignar", "Unassigned")}
                             </span>
                           )}
                         </td>
@@ -2380,7 +2563,7 @@ export default function CorporatePortalPage() {
                             <span className="text-[10px] text-[#7C8FAC]">
                               {Number.isFinite(req.estimatedDistanceKm)
                                 ? `${req.estimatedDistanceKm} km`
-                                : "s/d"}
+                                : t("s/d", "N/A")}
                             </span>
                           </td>
                         )}
@@ -2397,7 +2580,7 @@ export default function CorporatePortalPage() {
                             className="inline-flex items-center space-x-1 px-3 py-1.5 border border-[#5D87FF] text-[#5D87FF] hover:bg-[#ECF2FF] rounded-[6px] font-semibold cursor-pointer transition"
                           >
                             <Eye className="w-3.5 h-3.5" />
-                            <span>Monitorear</span>
+                            <span>{t("Monitorear", "Track")}</span>
                           </button>
                         </td>
                       </tr>
@@ -2416,11 +2599,14 @@ export default function CorporatePortalPage() {
               <div className="flex items-center space-x-2">
                 <FileText className="w-5 h-5 text-[#5D87FF]" />
                 <h2 className="text-base font-bold text-[#2A3547]">
-                  Expediente Fiscal y Condición Comercial ({company.nit})
+                  {t(
+                    `Expediente Fiscal y Condición Comercial (${company.nit})`,
+                    `Tax Record & Commercial Terms (${company.nit})`
+                  )}
                 </h2>
               </div>
               <span className="text-xs text-[#7C8FAC]">
-                Condición:{" "}
+                {t("Condición:", "Terms:")}{" "}
                 <strong className="text-[#2A3547]">
                   {company.paymentCondition}
                 </strong>
@@ -2430,7 +2616,7 @@ export default function CorporatePortalPage() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5 text-xs">
               <div>
                 <span className="text-[#7C8FAC] uppercase font-semibold block">
-                  Razón Social
+                  {t("Razón Social", "Legal Name")}
                 </span>
                 <span className="font-bold text-[#2A3547] mt-0.5 block">
                   {company.legalName}
@@ -2438,7 +2624,7 @@ export default function CorporatePortalPage() {
               </div>
               <div>
                 <span className="text-[#7C8FAC] uppercase font-semibold block">
-                  Contacto Principal
+                  {t("Contacto Principal", "Primary Contact")}
                 </span>
                 <span className="font-bold text-[#2A3547] mt-0.5 block">
                   {company.contactPerson || company.contactName} ·{" "}
@@ -2447,7 +2633,7 @@ export default function CorporatePortalPage() {
               </div>
               <div>
                 <span className="text-[#7C8FAC] uppercase font-semibold block">
-                  Dirección Fiscal
+                  {t("Dirección Fiscal", "Tax Address")}
                 </span>
                 <span className="font-bold text-[#2A3547] mt-0.5 block">
                   {company.contactAddress || company.address}
@@ -2458,7 +2644,7 @@ export default function CorporatePortalPage() {
         )}
       </main>
 
-      {/* Drawer Lateral de Monitoreo en Tiempo Real (Idéntico al Dashboard Administrativo · H2.5-FE) */}
+      {/* Drawer Lateral de Monitoreo en Tiempo Real */}
       {liveSelectedRequest && (
         <div
           className="fixed inset-0 z-50 bg-black/40 flex justify-end"
@@ -2474,7 +2660,7 @@ export default function CorporatePortalPage() {
                   {liveSelectedRequest.folio}
                 </h3>
                 <p className="text-xs text-[#7C8FAC]">
-                  {company?.tradeName || liveSelectedRequest.companyName} · CC:{" "}
+                  {company?.tradeName || liveSelectedRequest.companyName} · {t("CC:", "CC:")}{" "}
                   {liveSelectedRequest.costCenterName || "General"}
                 </p>
               </div>
@@ -2498,10 +2684,13 @@ export default function CorporatePortalPage() {
               </div>
             </div>
 
-            {/* Mapa de Monitoreo en Vivo (Google Maps API + RTDB) */}
+            {/* Mapa de Monitoreo en Vivo */}
             <div>
               <span className="text-xs font-bold text-[#2A3547] block mb-2">
-                Monitoreo en Vivo de Ruta y Unidad (Google Maps API)
+                {t(
+                  "Monitoreo en Vivo de Ruta y Unidad (Google Maps API)",
+                  "Live Route & Vehicle Tracking (Google Maps API)"
+                )}
               </span>
               <GoogleTripTrackingMap
                 origin={liveSelectedRequest.origin}
@@ -2514,10 +2703,13 @@ export default function CorporatePortalPage() {
               />
             </div>
 
-            {/* Línea de Tiempo de Estados en Vivo (Sincronizada con Realtime Database) */}
+            {/* Línea de Tiempo de Estados en Vivo */}
             <div>
               <span className="text-xs font-bold text-[#2A3547] block mb-2">
-                Línea de Tiempo en Vivo (Sincronizada con Realtime Database)
+                {t(
+                  "Línea de Tiempo en Vivo (Sincronizada con Realtime Database)",
+                  "Live Timeline (Synced with Realtime Database)"
+                )}
               </span>
               <div className="bg-[#F8FAFC] p-4 rounded-[8px] border border-[#E5EAEF] space-y-2.5">
                 {(liveSelectedRequest.status === "cancelled" ||
@@ -2530,8 +2722,14 @@ export default function CorporatePortalPage() {
                     }`}
                   >
                     {liveSelectedRequest.status === "expired"
-                      ? "Reserva vencida: llegó la fecha límite sin ejecutarse y el techo se liberó."
-                      : "Reserva cancelada: no se ejecutó y el techo comprometido se liberó."}
+                      ? t(
+                          "Reserva vencida: llegó la fecha límite sin ejecutarse y el techo se liberó.",
+                          "Reservation expired: the deadline passed without dispatch and the cap was released."
+                        )
+                      : t(
+                          "Reserva cancelada: no se ejecutó y el techo comprometido se liberó.",
+                          "Reservation cancelled: it was not executed and the committed cap was released."
+                        )}
                   </div>
                 )}
                 {LIFECYCLE_STEPS.map((st, idx) => {
@@ -2563,7 +2761,7 @@ export default function CorporatePortalPage() {
                               : "text-[#7C8FAC]"
                           }`}
                         >
-                          {st.label}
+                          {isEn ? st.labelEn : st.label}
                         </span>
                       </div>
                       {idx < LIFECYCLE_STEPS.length - 1 && (
@@ -2581,7 +2779,10 @@ export default function CorporatePortalPage() {
                 (liveSelectedRequest as any).interruptionReason) && (
                 <div className="p-3 rounded-[7px] bg-[#FEF5E5] border border-[#FFAE1F]/50 text-xs text-[#92400E]">
                   <strong className="block mb-0.5">
-                    Incidencia en ruta reportada (CF-87 · Reasignando unidad):
+                    {t(
+                      "Incidencia en ruta reportada (CF-87 · Reasignando unidad):",
+                      "En-route incident reported (CF-87 · Reassigning vehicle):"
+                    )}
                   </strong>
                   <span>
                     {(liveSelectedRequest as any).interruptionReason ||
@@ -2595,17 +2796,17 @@ export default function CorporatePortalPage() {
               <div className="p-3 rounded-[7px] bg-[#ECF2FF] flex items-center justify-between">
                 <div>
                   <span className="text-[10px] uppercase font-bold text-[#5D87FF] block">
-                    Conductor y Unidad Asignada
+                    {t("Conductor y Unidad Asignada", "Assigned Driver & Vehicle")}
                   </span>
                   <span className="font-bold text-[#2A3547] text-sm">
                     {liveSelectedRequest.assignedDriverName ||
-                      "Pendiente de asignación por despacho"}
+                      t("Pendiente de asignación por despacho", "Pending dispatch assignment")}
                   </span>
                   {liveSelectedRequest.assignedVehiclePlate && (
                     <span className="block text-[#5A6A85]">
-                      Placa: {liveSelectedRequest.assignedVehiclePlate}
+                      {t("Placa:", "Plate:")} {liveSelectedRequest.assignedVehiclePlate}
                       {liveSelectedRequest.assignedDriverPhone
-                        ? ` · Tel: ${liveSelectedRequest.assignedDriverPhone}`
+                        ? ` · ${t("Tel:", "Phone:")} ${liveSelectedRequest.assignedDriverPhone}`
                         : ""}
                     </span>
                   )}
@@ -2613,7 +2814,7 @@ export default function CorporatePortalPage() {
                 <Car className="w-6 h-6 text-[#5D87FF]" />
               </div>
 
-              {/* Telemetría GPS en Vivo desde Firebase Realtime Database (RTDB) */}
+              {/* Telemetría GPS en Vivo */}
               {driverTelemetry?.lat && driverTelemetry?.lng ? (
                 <div className="p-3 rounded-[8px] bg-[#E6FFFA] border border-[#13DEB9]/30 space-y-1.5">
                   <div className="flex items-center justify-between">
@@ -2623,24 +2824,27 @@ export default function CorporatePortalPage() {
                         <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#0D9488]"></span>
                       </span>
                       <span className="text-[11px] font-bold text-[#0D9488] uppercase tracking-wide">
-                        GPS en Vivo (Firebase Realtime Database)
+                        {t(
+                          "GPS en Vivo (Firebase Realtime Database)",
+                          "Live GPS (Firebase Realtime Database)"
+                        )}
                       </span>
                     </div>
                     <span className="text-[10px] text-[#0D9488] font-semibold">
                       {driverTelemetry.status
-                        ? `Estado: ${driverTelemetry.status}`
-                        : "Transmitiendo"}
+                        ? `${t("Estado:", "Status:")} ${driverTelemetry.status}`
+                        : t("Transmitiendo", "Streaming")}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-xs text-[#2A3547] pt-1">
                     <span>
-                      Coords:{" "}
+                      {t("Coords:", "Coords:")}{" "}
                       <strong>
                         {driverTelemetry.lat.toFixed(5)},{" "}
                         {driverTelemetry.lng.toFixed(5)}
                       </strong>
                       {driverTelemetry.speed !== undefined &&
-                        ` · Vel: ${driverTelemetry.speed} km/h`}
+                        ` · ${t("Vel:", "Speed:")} ${driverTelemetry.speed} km/h`}
                     </span>
                     <a
                       href={`https://www.google.com/maps?q=${driverTelemetry.lat},${driverTelemetry.lng}`}
@@ -2649,13 +2853,18 @@ export default function CorporatePortalPage() {
                       className="text-xs font-bold text-[#5D87FF] hover:underline flex items-center space-x-1"
                     >
                       <MapPin className="w-3.5 h-3.5" />
-                      <span>Abrir en Maps</span>
+                      <span>{t("Abrir en Maps", "Open in Maps")}</span>
                     </a>
                   </div>
                 </div>
               ) : liveSelectedRequest.assignedDriverId ? (
                 <div className="p-2.5 rounded-[7px] bg-[#F8FAFC] border border-[#E5EAEF] text-[11px] text-[#7C8FAC] flex items-center justify-between">
-                  <span>Conectado a Firebase RTDB (monitoreando conductor...)</span>
+                  <span>
+                    {t(
+                      "Conectado a Firebase RTDB (monitoreando conductor...)",
+                      "Connected to Firebase RTDB (tracking driver...)"
+                    )}
+                  </span>
                   <Clock className="w-3.5 h-3.5 animate-spin text-[#7C8FAC]" />
                 </div>
               ) : null}
@@ -2663,7 +2872,7 @@ export default function CorporatePortalPage() {
               <div className="pt-2 border-t border-[#E5EAEF] space-y-2.5">
                 <div>
                   <span className="text-[10px] uppercase text-[#7C8FAC] font-bold block">
-                    ORIGEN
+                    {t("ORIGEN", "ORIGIN")}
                   </span>
                   <span className="font-bold text-[#2A3547]">
                     {liveSelectedRequest.origin?.address}
@@ -2674,7 +2883,7 @@ export default function CorporatePortalPage() {
                   liveSelectedRequest.stops.length > 0 && (
                     <div>
                       <span className="text-[10px] uppercase text-[#5D87FF] font-bold block">
-                        PARADAS INTERMEDIAS ({liveSelectedRequest.stops.length})
+                        {t("PARADAS INTERMEDIAS", "INTERMEDIATE STOPS")} ({liveSelectedRequest.stops.length})
                       </span>
                       {liveSelectedRequest.stops.map((s, i) => (
                         <span key={i} className="block text-[#2A3547]">
@@ -2686,7 +2895,11 @@ export default function CorporatePortalPage() {
 
                 <div>
                   <span className="text-[10px] uppercase text-[#7C8FAC] font-bold block">
-                    DESTINO ({liveSelectedRequest.roundTrip ? "IDA Y VUELTA" : "SOLO IDA"})
+                    {t("DESTINO", "DESTINATION")} (
+                    {liveSelectedRequest.roundTrip
+                      ? t("IDA Y VUELTA", "ROUND TRIP")
+                      : t("SOLO IDA", "ONE WAY")}
+                    )
                   </span>
                   <span className="font-bold text-[#2A3547]">
                     {liveSelectedRequest.destination?.address}
@@ -2696,23 +2909,23 @@ export default function CorporatePortalPage() {
                 <div className="grid grid-cols-2 gap-3 pt-1">
                   <div>
                     <span className="text-[10px] uppercase text-[#7C8FAC] font-bold block">
-                      PASAJEROS ({liveSelectedRequest.passengersCount})
+                      {t("PASAJEROS", "PASSENGERS")} ({liveSelectedRequest.passengersCount})
                     </span>
                     <span className="font-bold text-[#2A3547]">
                       {(liveSelectedRequest.passengerNames || []).join(", ") ||
                         liveSelectedRequest.travellerName ||
                         liveSelectedRequest.requestedByName ||
-                        "Coordinador Corporativo"}
+                        t("Coordinador Corporativo", "Corporate Coordinator")}
                     </span>
                   </div>
                   <div>
                     <span className="text-[10px] uppercase text-[#7C8FAC] font-bold block">
-                      CARGA / EQUIPAJE
+                      {t("CARGA / EQUIPAJE", "CARGO / LUGGAGE")}
                     </span>
                     <span className="font-bold text-[#2A3547]">
                       {liveSelectedRequest.hasCargo
-                        ? liveSelectedRequest.cargoDescription || "Sí incluye carga"
-                        : "Sin carga especial"}
+                        ? liveSelectedRequest.cargoDescription || t("Sí incluye carga", "Includes cargo")
+                        : t("Sin carga especial", "No special cargo")}
                     </span>
                   </div>
                 </div>
@@ -2721,7 +2934,7 @@ export default function CorporatePortalPage() {
               <div className="p-3 rounded-[8px] bg-[#E6FFFA] border border-[#13DEB9]/40">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-[#0D9488] text-xs">
-                    Tarifa Oficial Aplicada: $
+                    {t("Tarifa Oficial Aplicada:", "Official Applied Fare:")} $
                     {Number(
                       liveSelectedRequest.finalAmount ??
                         liveSelectedRequest.tariffApplied?.calculatedAmount ??
@@ -2731,37 +2944,42 @@ export default function CorporatePortalPage() {
                   </span>
                 </div>
                 <span className="text-[11px] text-[#0F766E] block mt-0.5">
-                  Categoría:{" "}
+                  {t("Categoría:", "Category:")}{" "}
                   {(liveSelectedRequest.categoryName ||
                     liveSelectedRequest.vehicleCategory ||
-                    "Sin categoría"
+                    t("Sin categoría", "Uncategorized")
                   ).toUpperCase()}{" "}
-                  · Distancia facturable:{" "}
+                  · {t("Distancia facturable:", "Billable distance:")}{" "}
                   {Number.isFinite(liveSelectedRequest.estimatedDistanceKm)
                     ? `${liveSelectedRequest.estimatedDistanceKm} km`
-                    : "s/d"}{" "}
+                    : t("s/d", "N/A")}{" "}
                   ·{" "}
                   {liveRateKnown
-                    ? `Tarifa/km: $${Number(liveRatePerKm).toFixed(2)}`
-                    : "Tarifa por km pendiente de cotización"}
+                    ? `${t("Tarifa/km:", "Rate/km:")} $${Number(liveRatePerKm).toFixed(2)}`
+                    : t("Tarifa por km pendiente de cotización", "Rate/km pending quote")}
                   {liveMinFareKnown
-                    ? ` · Mínimo: $${Number(liveMinFare).toFixed(2)}`
+                    ? ` · ${t("Mínimo:", "Minimum:")} $${Number(liveMinFare).toFixed(2)}`
                     : ""}
                 </span>
               </div>
 
-              {/* Bitácora de Eventos (CF-61) e Incidencias (CF-62 / CF-63) */}
+              {/* Bitácora de Eventos e Incidencias */}
               <div className="pt-3 border-t border-[#E5EAEF] space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-[#2A3547]">
-                    Incidencias del Traslado ({tripIncidents.length}) y Bitácora (CF-61 / CF-63)
+                    {t(
+                      `Incidencias del Traslado (${tripIncidents.length}) y Bitácora (CF-61 / CF-63)`,
+                      `Trip Incidents (${tripIncidents.length}) & Audit Log (CF-61 / CF-63)`
+                    )}
                   </span>
                   <button
                     type="button"
                     onClick={() => setShowIncidentForm((v) => !v)}
                     className="text-[11px] font-bold text-[#FA896B] bg-[#FDEDE8] px-2.5 py-1 rounded cursor-pointer"
                   >
-                    {showIncidentForm ? "Ocultar formulario" : "+ Reportar Incidencia"}
+                    {showIncidentForm
+                      ? t("Ocultar formulario", "Hide form")
+                      : t("+ Reportar Incidencia", "+ Report Incident")}
                   </button>
                 </div>
 
@@ -2773,7 +2991,7 @@ export default function CorporatePortalPage() {
                     <div className="grid grid-cols-2 gap-2">
                       <div>
                         <label className="block text-[10px] font-bold text-[#5A6A85] mb-1">
-                          Tipo (CF-62)
+                          {t("Tipo (CF-62)", "Type (CF-62)")}
                         </label>
                         <select
                           value={incidentType}
@@ -2782,19 +3000,19 @@ export default function CorporatePortalPage() {
                           }
                           className="w-full border border-[#DFE5EF] rounded px-2 py-1 bg-white text-xs"
                         >
-                          <option value="driver_no_show">Conductor no llegó</option>
-                          <option value="passenger_no_show">Pasajero no llegó</option>
-                          <option value="route_deviation">Desvío de ruta</option>
-                          <option value="breakdown">Falla mecánica</option>
-                          <option value="accident">Accidente</option>
-                          <option value="safety">Seguridad</option>
-                          <option value="payment">Facturación / Cobro</option>
-                          <option value="other">Otro</option>
+                          <option value="driver_no_show">{t("Conductor no llegó", "Driver no-show")}</option>
+                          <option value="passenger_no_show">{t("Pasajero no llegó", "Passenger no-show")}</option>
+                          <option value="route_deviation">{t("Desvío de ruta", "Route deviation")}</option>
+                          <option value="breakdown">{t("Falla mecánica", "Mechanical breakdown")}</option>
+                          <option value="accident">{t("Accidente", "Accident")}</option>
+                          <option value="safety">{t("Seguridad", "Safety")}</option>
+                          <option value="payment">{t("Facturación / Cobro", "Billing / Payment")}</option>
+                          <option value="other">{t("Otro", "Other")}</option>
                         </select>
                       </div>
                       <div>
                         <label className="block text-[10px] font-bold text-[#5A6A85] mb-1">
-                          Severidad
+                          {t("Severidad", "Severity")}
                         </label>
                         <select
                           value={incidentSeverity}
@@ -2805,16 +3023,19 @@ export default function CorporatePortalPage() {
                           }
                           className="w-full border border-[#DFE5EF] rounded px-2 py-1 bg-white text-xs"
                         >
-                          <option value="low">Baja</option>
-                          <option value="medium">Media</option>
-                          <option value="high">Alta</option>
-                          <option value="critical">Crítica</option>
+                          <option value="low">{t("Baja", "Low")}</option>
+                          <option value="medium">{t("Media", "Medium")}</option>
+                          <option value="high">{t("Alta", "High")}</option>
+                          <option value="critical">{t("Crítica", "Critical")}</option>
                         </select>
                       </div>
                     </div>
                     <textarea
                       rows={2}
-                      placeholder="Describe lo ocurrido (nota: reportar no cancela el viaje ni libera el techo — D-09)..."
+                      placeholder={t(
+                        "Describe lo ocurrido (nota: reportar no cancela el viaje ni libera el techo — D-09)...",
+                        "Describe what happened (note: reporting does not cancel the ride or release the cap — D-09)..."
+                      )}
                       value={incidentDesc}
                       onChange={(e) => setIncidentDesc(e.target.value)}
                       className="w-full border border-[#DFE5EF] rounded px-2.5 py-1.5 bg-white text-xs"
@@ -2827,8 +3048,8 @@ export default function CorporatePortalPage() {
                         className="px-3 py-1 bg-[#FA896B] text-white font-bold rounded text-xs cursor-pointer disabled:opacity-50"
                       >
                         {reportingIncident
-                          ? "Enviando..."
-                          : "Registrar Incidencia"}
+                          ? t("Enviando...", "Submitting...")
+                          : t("Registrar Incidencia", "Submit Incident")}
                       </button>
                     </div>
                   </form>
@@ -2843,14 +3064,14 @@ export default function CorporatePortalPage() {
                       >
                         <div className="flex items-center justify-between font-bold text-[#2A3547]">
                           <span>
-                            {inc.type.toUpperCase()} · Severidad: {inc.severity}
+                            {inc.type.toUpperCase()} · {t("Severidad:", "Severity:")} {inc.severity}
                           </span>
                           <span className="text-[#5D87FF]">{inc.status}</span>
                         </div>
                         <p className="text-[#5A6A85] mt-0.5">{inc.description}</p>
                         {inc.resolutionNote && (
                           <p className="text-[#0D9488] font-semibold mt-0.5">
-                            Resolución ({inc.resolutionCode}): {inc.resolutionNote}
+                            {t("Resolución", "Resolution")} ({inc.resolutionCode}): {inc.resolutionNote}
                           </p>
                         )}
                       </div>
@@ -2861,7 +3082,7 @@ export default function CorporatePortalPage() {
                 {tripEvents.length > 0 && (
                   <div className="p-3 rounded-[7px] bg-[#F8FAFC] border border-[#E5EAEF] space-y-1 max-h-36 overflow-y-auto">
                     <span className="text-[10px] font-bold uppercase text-[#7C8FAC] block">
-                      BITÁCORA DE AUDITORÍA DEL SERVIDOR (CF-61 · {tripEvents.length})
+                      {t("BITÁCORA DE AUDITORÍA DEL SERVIDOR", "SERVER AUDIT LOG")} (CF-61 · {tripEvents.length})
                     </span>
                     {tripEvents.map((ev) => (
                       <div
@@ -2874,7 +3095,9 @@ export default function CorporatePortalPage() {
                           {ev.toStatus || ""} ({ev.actorType || "system"})
                         </span>
                         <span className="text-[10px] text-[#7C8FAC]">
-                          {ev.at ? new Date(ev.at).toLocaleTimeString() : ""}
+                          {ev.at
+                            ? new Date(ev.at).toLocaleTimeString(isEn ? "en-US" : "es-SV")
+                            : ""}
                         </span>
                       </div>
                     ))}
@@ -2884,17 +3107,16 @@ export default function CorporatePortalPage() {
             </div>
 
             <div className="flex justify-end space-x-2 pt-3 border-t border-[#E5EAEF]">
-              {/* Cancelar es una sola regla: la reserva todavía no se despachó.
-                  Antes se enumeraban `requested` y `seeking_driver` a mano, así
-                  que una reserva ya asignada (`driver_assigned` -> `assigned`)
-                  nunca mostraba el botón aunque el backend sí la cancela. */}
               {isCompanyCancellableStatus(liveSelectedRequest.status) && (
                 <button
                   onClick={() => handleCancelRequest(liveSelectedRequest.id)}
                   disabled={companyRole !== "operator" && companyRole !== "company_admin"}
                   title={
                     companyRole !== "operator" && companyRole !== "company_admin"
-                      ? "La cancelación corporativa está restringida a usuarios con rol Operador o Administrador de Empresa"
+                      ? t(
+                          "La cancelación corporativa está restringida a usuarios con rol Operador o Administrador de Empresa",
+                          "Corporate cancellation is restricted to Operator or Company Admin roles"
+                        )
                       : undefined
                   }
                   className={`px-3.5 py-2 rounded-[6px] text-xs font-bold flex items-center space-x-1 ${
@@ -2904,31 +3126,34 @@ export default function CorporatePortalPage() {
                   }`}
                 >
                   <XCircle className="w-4 h-4" />
-                  <span>Cancelar Solicitud</span>
+                  <span>{t("Cancelar Solicitud", "Cancel Request")}</span>
                 </button>
               )}
               <button
                 onClick={() => setSelectedRequest(null)}
                 className="px-4 py-2 bg-[#5D87FF] text-white rounded-[6px] text-xs font-bold cursor-pointer"
               >
-                Cerrar
+                {t("Cerrar", "Close")}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Modal: Solicitar Nuevo Centro de Costo (CF-84) */}
+      {/* Modal: Solicitar Nuevo Centro de Costo */}
       {showRequestCCModal && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 space-y-4">
             <div className="flex items-center justify-between border-b border-[#E5EAEF] pb-3">
               <div>
                 <h3 className="text-base font-bold text-[#2A3547]">
-                  Solicitar Centro de Costo (CF-84)
+                  {t("Solicitar Centro de Costo (CF-84)", "Request Cost Center (CF-84)")}
                 </h3>
                 <p className="text-xs text-[#7C8FAC]">
-                  Envía una solicitud a la plataforma de Lilo para habilitar una nueva partida presupuestaria
+                  {t(
+                    "Envía una solicitud a la plataforma de Lilo para habilitar una nueva partida presupuestaria",
+                    "Submit a request to Lilo platform to enable a new budget cost center"
+                  )}
                 </p>
               </div>
               <button
@@ -2943,12 +3168,12 @@ export default function CorporatePortalPage() {
             <form onSubmit={handleRequestNewCostCentre} className="space-y-3 text-xs">
               <div>
                 <label className="font-bold text-[#2A3547] block mb-1">
-                  Nombre Propuesto del Centro *
+                  {t("Nombre Propuesto del Centro *", "Proposed Cost Center Name *")}
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="Ej: Operaciones Puerto Acajutla"
+                  placeholder={t("Ej: Operaciones Puerto Acajutla", "e.g., Acajutla Port Operations")}
                   value={proposedCCName}
                   onChange={(e) => setProposedCCName(e.target.value)}
                   className="w-full border border-[#DFE5EF] rounded px-3 py-2 bg-white text-xs"
@@ -2957,19 +3182,25 @@ export default function CorporatePortalPage() {
 
               <div>
                 <label className="font-bold text-[#2A3547] block mb-1">
-                  Techo Presupuestario Propuesto (USD)
+                  {t("Techo Presupuestario Propuesto (USD)", "Proposed Budget Cap (USD)")}
                 </label>
                 <input
                   type="number"
                   min={1}
                   step={1}
-                  placeholder="Opcional. Vacío = SIN TECHO"
+                  placeholder={t("Opcional. Vacío = SIN TECHO", "Optional. Empty = NO CAP")}
                   value={proposedCCBudget}
                   onChange={(e) => setProposedCCBudget(e.target.value)}
                   className="w-full border border-[#DFE5EF] rounded px-3 py-2 bg-white text-xs"
                 />
                 <span className="text-[10px] text-[#7C8FAC] block mt-0.5">
-                  Hereda la cadencia de cobro de la empresa ({company?.billingPeriod || "monthly"})
+                  {t("Hereda la cadencia de cobro de la empresa", "Inherits company billing cadence")} (
+                  {CADENCE_LABELS_MAP[company?.billingPeriod || "monthly"]
+                    ? isEn
+                      ? CADENCE_LABELS_MAP[company?.billingPeriod || "monthly"].en
+                      : CADENCE_LABELS_MAP[company?.billingPeriod || "monthly"].es
+                    : company?.billingPeriod || "monthly"}
+                  )
                 </span>
               </div>
 
@@ -2979,14 +3210,14 @@ export default function CorporatePortalPage() {
                   onClick={() => setShowRequestCCModal(false)}
                   className="px-3.5 py-2 border border-[#DFE5EF] rounded text-xs font-semibold text-[#5A6A85]"
                 >
-                  Cancelar
+                  {t("Cancelar", "Cancel")}
                 </button>
                 <button
                   type="submit"
                   disabled={requestingCC}
                   className="px-4 py-2 bg-[#5D87FF] text-white rounded text-xs font-bold disabled:opacity-50"
                 >
-                  {requestingCC ? "Enviando..." : "Enviar Solicitud"}
+                  {requestingCC ? t("Enviando...", "Submitting...") : t("Enviar Solicitud", "Submit Request")}
                 </button>
               </div>
             </form>
@@ -2994,9 +3225,7 @@ export default function CorporatePortalPage() {
         </div>
       )}
 
-      {/* Modal: Invitar Colaborador / Empleado Corporativo (CF-39) */}
-      {/* Fuera de la tarjeta del equipo, que ya es de administración: el modal
-          exige el mismo permiso que el botón que lo abre (S1). */}
+      {/* Modal: Invitar Colaborador */}
       {isCompanyAdmin && showInviteUserModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
           <div className="bg-white rounded-xl shadow-2xl border border-[#E5EAEF] max-w-md w-full p-6 space-y-4">
@@ -3007,7 +3236,7 @@ export default function CorporatePortalPage() {
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-[#2A3547]">
-                    Invitar Empleado al Portal B2B
+                    {t("Invitar Empleado al Portal B2B", "Invite Employee to B2B Portal")}
                   </h3>
                   <p className="text-xs text-[#7C8FAC]">
                     {company?.tradeName || company?.name}
@@ -3026,25 +3255,28 @@ export default function CorporatePortalPage() {
             <form onSubmit={handleInviteUser} className="space-y-3.5 text-xs">
               <div>
                 <label className="font-bold text-[#2A3547] block mb-1">
-                  Correo Electrónico Corporativo *
+                  {t("Correo Electrónico Corporativo *", "Corporate Email Address *")}
                 </label>
                 <input
                   type="email"
                   required
-                  placeholder="ejemplo@empresa.com"
+                  placeholder={t("ejemplo@empresa.com", "example@company.com")}
                   value={inviteEmail}
                   onChange={(e) => setInviteEmail(e.target.value)}
                   className="w-full border border-[#DFE5EF] rounded px-3 py-2 bg-white text-xs font-mono"
                 />
                 <span className="text-[10px] text-[#7C8FAC] block mt-0.5">
-                  El colaborador recibirá la invitación oficial en este correo.
+                  {t(
+                    "El colaborador recibirá la invitación oficial en este correo.",
+                    "The team member will receive the official invitation at this email."
+                  )}
                 </span>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="font-bold text-[#2A3547] block mb-1">
-                    Nombre
+                    {t("Nombre", "First Name")}
                   </label>
                   <input
                     type="text"
@@ -3056,7 +3288,7 @@ export default function CorporatePortalPage() {
                 </div>
                 <div>
                   <label className="font-bold text-[#2A3547] block mb-1">
-                    Apellido
+                    {t("Apellido", "Last Name")}
                   </label>
                   <input
                     type="text"
@@ -3070,7 +3302,7 @@ export default function CorporatePortalPage() {
 
               <div>
                 <label className="font-bold text-[#2A3547] block mb-1">
-                  Rol Corporativo B2B *
+                  {t("Rol Corporativo B2B *", "B2B Corporate Role *")}
                 </label>
                 <select
                   value={inviteRole}
@@ -3080,10 +3312,16 @@ export default function CorporatePortalPage() {
                   className="w-full border border-[#DFE5EF] rounded px-3 py-2 bg-white text-xs"
                 >
                   <option value="operador">
-                    Operador de Traslados (Cotizaciones, reservas y monitoreo)
+                    {t(
+                      "Operador de Traslados (Cotizaciones, reservas y monitoreo)",
+                      "Ride Operator (Quotes, bookings and tracking)"
+                    )}
                   </option>
                   <option value="company_admin">
-                    Administrador de Empresa (Facturación, centros de costo y equipo)
+                    {t(
+                      "Administrador de Empresa (Facturación, centros de costo y equipo)",
+                      "Company Admin (Billing, cost centers and team)"
+                    )}
                   </option>
                 </select>
               </div>
@@ -3091,10 +3329,13 @@ export default function CorporatePortalPage() {
               <div className="bg-[#F8FAFD] border border-[#DFE5EF] rounded-lg p-3 text-[11px] text-[#5A6A85] space-y-1">
                 <p className="font-semibold text-[#2A3547] flex items-center gap-1">
                   <ShieldCheck className="w-3.5 h-3.5 text-[#5D87FF]" />
-                  <span>Seguridad de Acceso Lilo B2B (D-22 / CF-39)</span>
+                  <span>{t("Seguridad de Acceso Lilo B2B (D-22 / CF-39)", "Lilo B2B Access Security (D-22 / CF-39)")}</span>
                 </p>
                 <p>
-                  No se generan contraseñas temporales. El empleado recibirá un enlace de un solo uso para establecer su contraseña en{" "}
+                  {t(
+                    "No se generan contraseñas temporales. El empleado recibirá un enlace de un solo uso para establecer su contraseña en ",
+                    "No temporary passwords are generated. The employee will receive a one-time link to set their password at "
+                  )}
                   <span className="font-mono text-[#5D87FF]">/establecer-clave</span>.
                 </p>
               </div>
@@ -3105,7 +3346,7 @@ export default function CorporatePortalPage() {
                   onClick={() => setShowInviteUserModal(false)}
                   className="px-3.5 py-2 border border-[#DFE5EF] rounded text-xs font-semibold text-[#5A6A85]"
                 >
-                  Cancelar
+                  {t("Cancelar", "Cancel")}
                 </button>
                 <button
                   type="submit"
@@ -3113,11 +3354,11 @@ export default function CorporatePortalPage() {
                   className="px-4 py-2 bg-[#5D87FF] hover:bg-[#4570EA] text-white rounded text-xs font-bold disabled:opacity-50 flex items-center space-x-1.5 cursor-pointer"
                 >
                   {invitingUser ? (
-                    <span>Enviando invitación...</span>
+                    <span>{t("Enviando invitación...", "Sending invitation...")}</span>
                   ) : (
                     <>
                       <UserPlus className="w-3.5 h-3.5" />
-                      <span>Enviar Invitación Oficial</span>
+                      <span>{t("Enviar Invitación Oficial", "Send Official Invitation")}</span>
                     </>
                   )}
                 </button>

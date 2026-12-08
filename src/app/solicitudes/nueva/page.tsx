@@ -73,19 +73,26 @@ const getMinReservationDateTime = (hours = B2B_RESERVATION_CONFIG.minAdvanceHour
 // `budgetLimit` (CONTRATO_FRONTEND.md, CF-23 y los centros de costo de `createScheduledTrip`).
 // `monthlyBudget` es un campo legado y NO es el techo: si falta `budgetLimit` el centro está
 // «sin límite definido», y no se inventa un número con el que compararlo.
-const describeCostCentreBalance = (cc: CostCenter): string => {
+const describeCostCentreBalance = (cc: CostCenter, isEn = false): string => {
   const used = Number(cc.spent || 0) + Number(cc.reserved || 0);
   const limit = typeof cc.budgetLimit === "number" ? cc.budgetLimit : null;
   const money = (value: number): string =>
     `${value < 0 ? "-" : ""}$${Math.abs(value).toFixed(2)}`;
-  const usedText = `Consumido + reservado ${money(used)}`;
-  return limit === null
-    ? `Sin límite definido · ${usedText}`
+  const usedText = isEn
+    ? `Spent + reserved ${money(used)}`
+    : `Consumido + reservado ${money(used)}`;
+  if (limit === null) {
+    return isEn
+      ? `No limit defined · ${usedText}`
+      : `Sin límite definido · ${usedText}`;
+  }
+  return isEn
+    ? `Cap ${money(limit)} · ${usedText} · Available ${money(limit - used)}`
     : `Techo ${money(limit)} · ${usedText} · Disponible ${money(limit - used)}`;
 };
 
-const formatCostCentreCeiling = (cc: CostCenter): string =>
-  ` · ${describeCostCentreBalance(cc)}`;
+const formatCostCentreCeiling = (cc: CostCenter, isEn = false): string =>
+  ` · ${describeCostCentreBalance(cc, isEn)}`;
 
 // F6: el selector no elige solo. Se conserva la elección previa mientras siga siendo
 // válida y solo se autoselecciona cuando la empresa tiene exactamente un centro: con
@@ -117,7 +124,7 @@ const resolveCategoryCapacityCeiling = (
 export default function NuevaSolicitudPortalB2BPage() {
   const router = useRouter();
   const { user, company, companyRole, mustChangePassword, loading } = useAuth();
-  const { isEn, toggleLang } = useLanguage();
+  const { isEn, toggleLang, t } = useLanguage();
   const isCompanyAdmin = companyRole === "company_admin";
 
   const [costCenters, setCostCenters] = useState<CostCenter[]>([]);
@@ -138,7 +145,8 @@ export default function NuevaSolicitudPortalB2BPage() {
   // anterior no describe la reserva que se está armando.
   const [categoryLoadError, setCategoryLoadError] = useState<{
     passengerCount: number;
-    message: string;
+    kind: "empty" | "error";
+    rawError?: unknown;
   } | null>(null);
   // La cantidad para la que se cargó la lista vigente. Mientras difiera de
   // `passengersCount`, la lista anterior no dice nada de esta reserva.
@@ -387,7 +395,10 @@ export default function NuevaSolicitudPortalB2BPage() {
             return {
               id: d.id,
               ...raw,
-              fullName: raw.fullName || raw.name || "Viajero Corporativo",
+              fullName:
+                raw.fullName ||
+                raw.name ||
+                (isEn ? "Corporate Traveller" : "Viajero Corporativo"),
               phone: raw.phone || "+503 0000-0000",
             } as B2BTraveller;
           })
@@ -430,8 +441,7 @@ export default function NuevaSolicitudPortalB2BPage() {
               ? null
               : {
                   passengerCount: passengersCount,
-                  message:
-                    "No hay categorías disponibles para esta cantidad de pasajeros.",
+                  kind: "empty",
                 }
           );
         })
@@ -442,10 +452,8 @@ export default function NuevaSolicitudPortalB2BPage() {
           setCategoriesLoadedFor(null);
           setCategoryLoadError({
             passengerCount: passengersCount,
-            message: formatFriendlyError(
-              err,
-              "No pudimos cargar las categorías disponibles para esta cantidad de pasajeros. Por favor intenta nuevamente o contáctanos por WhatsApp o teléfono."
-            ),
+            kind: "error",
+            rawError: err,
           });
         });
     }, 300);
@@ -464,11 +472,28 @@ export default function NuevaSolicitudPortalB2BPage() {
 
   // El mensaje de error también es de una cantidad concreta: al cambiar de cantidad
   // queda viejo hasta que la nueva carga responda.
-  const categoryErrorMessage =
-    categoryLoadError !== null &&
-    categoryLoadError.passengerCount === passengersCount
-      ? categoryLoadError.message
-      : null;
+  const categoryErrorMessage = useMemo(() => {
+    if (
+      categoryLoadError === null ||
+      categoryLoadError.passengerCount !== passengersCount
+    ) {
+      return null;
+    }
+    if (categoryLoadError.kind === "empty") {
+      return t(
+        "No hay categorías disponibles para esta cantidad de pasajeros.",
+        "No categories available for this number of passengers."
+      );
+    }
+    return formatFriendlyError(
+      categoryLoadError.rawError,
+      t(
+        "No pudimos cargar las categorías disponibles para esta cantidad de pasajeros. Por favor intenta nuevamente o contáctanos por WhatsApp o teléfono.",
+        "We could not load available categories for this number of passengers. Please try again or contact us via WhatsApp or phone."
+      ),
+      isEn
+    );
+  }, [categoryLoadError, passengersCount, isEn, t]);
 
   // La elección efectiva: la del operador mientras siga siendo asignable. Si el
   // backend ya no la ofrece para esta cantidad —o es la primera carga—, se
@@ -653,10 +678,10 @@ export default function NuevaSolicitudPortalB2BPage() {
     chosenAvailable !== null && effectiveTotalAmount > chosenAvailable;
   const effectiveRateSourceLabel =
     serverQuote?.rateSource === "negotiated"
-      ? "Tarifa negociada"
+      ? t("Tarifa negociada", "Negotiated rate")
       : serverQuote
-        ? "Precio de país"
-        : "Tarifa B2B";
+        ? t("Precio de país", "Country rate")
+        : t("Tarifa B2B", "B2B rate");
   // Solo hay importe si existe una tasa resuelta para la categoría (la del servidor
   // o la de `listCompanyRates`). Sin ella no se imprime $0.00 ni la tarifa publicada
   // de la tabla: el precio está pendiente de cotización.
@@ -681,8 +706,14 @@ export default function NuevaSolicitudPortalB2BPage() {
       const msg =
         categoryErrorMessage ||
         (categoriesReadyForCurrentCount
-          ? "Por favor selecciona la categoría del vehículo antes de confirmar la reserva."
-          : "Por favor espera a que se carguen las categorías disponibles para esta cantidad de pasajeros.");
+          ? t(
+              "Por favor selecciona la categoría del vehículo antes de confirmar la reserva.",
+              "Please select the vehicle category before confirming the booking."
+            )
+          : t(
+              "Por favor espera a que se carguen las categorías disponibles para esta cantidad de pasajeros.",
+              "Please wait for the available categories for this number of passengers to load."
+            ));
       setError(msg);
       toast.error(msg);
       return;
@@ -695,7 +726,10 @@ export default function NuevaSolicitudPortalB2BPage() {
       const graceWindowMs = Date.now() + (advanceHours * 60 - 20) * 60 * 1000;
 
       if (isNaN(scheduledMs) || scheduledMs < graceWindowMs) {
-        const msg = `La hora de salida elegida es muy próxima. Por política de tu empresa, las reservas deben programarse con al menos ${advanceHours} horas de anticipación.`;
+        const msg = t(
+          `La hora de salida elegida es muy próxima. Por política de tu empresa, las reservas deben programarse con al menos ${advanceHours} horas de anticipación.`,
+          `The selected departure time is too soon. Per your company policy, bookings must be scheduled at least ${advanceHours} hours in advance.`
+        );
         const nextValid = getMinReservationDateTime(advanceHours);
         setScheduledDateTime(nextValid);
         setError(msg);
@@ -716,8 +750,10 @@ export default function NuevaSolicitudPortalB2BPage() {
       !originCoord.lat ||
       !originCoord.lng
     ) {
-      const msg =
-        "Por favor selecciona una dirección real de la lista desplegable de Google Maps para el Punto de Origen.";
+      const msg = t(
+        "Por favor selecciona una dirección real de la lista desplegable de Google Maps para el Punto de Origen.",
+        "Please select a valid address from the Google Maps dropdown for the Pickup Point."
+      );
       setError(msg);
       toast.error(msg);
       return;
@@ -729,8 +765,10 @@ export default function NuevaSolicitudPortalB2BPage() {
       !destinationCoord.lat ||
       !destinationCoord.lng
     ) {
-      const msg =
-        "Por favor selecciona una dirección real de la lista desplegable de Google Maps para el Punto de Destino.";
+      const msg = t(
+        "Por favor selecciona una dirección real de la lista desplegable de Google Maps para el Punto de Destino.",
+        "Please select a valid address from the Google Maps dropdown for the Destination Point."
+      );
       setError(msg);
       toast.error(msg);
       return;
@@ -740,8 +778,10 @@ export default function NuevaSolicitudPortalB2BPage() {
       (s) => !s.address.trim() || s.isVerified === false || !s.lat || !s.lng
     );
     if (unverifiedStop) {
-      const msg =
-        "Por favor selecciona una dirección real de la lista desplegable de Google Maps para todas las paradas intermedias.";
+      const msg = t(
+        "Por favor selecciona una dirección real de la lista desplegable de Google Maps para todas las paradas intermedias.",
+        "Please select a valid address from the Google Maps dropdown for all intermediate stops."
+      );
       setError(msg);
       toast.error(msg);
       return;
@@ -768,7 +808,10 @@ export default function NuevaSolicitudPortalB2BPage() {
 
       if (costCenters.length > 1 && !costCenterId) {
         throw new Error(
-          "Por favor selecciona el departamento o centro de costo al que corresponde este traslado."
+          t(
+            "Por favor selecciona el departamento o centro de costo al que corresponde este traslado.",
+            "Please select the department or cost center for this transfer."
+          )
         );
       }
       // F6: con varios centros la elección es del operador. `costCenters[0]` solo es un
@@ -787,7 +830,7 @@ export default function NuevaSolicitudPortalB2BPage() {
             .map((n) => n.trim())
             .filter(Boolean)[0] ||
           company.contactName ||
-          "Viajero Corporativo";
+          t("Viajero Corporativo", "Corporate Traveller");
         const manualPhone =
           // El teléfono de contacto de la empresa vive en `contactPhone`; `phone` es
           // el campo legacy. Y no se inventa un número: un pasajero con un teléfono
@@ -812,7 +855,10 @@ export default function NuevaSolicitudPortalB2BPage() {
 
       if (!resolvedTraveller?.id) {
         throw new Error(
-          "Por favor selecciona un pasajero corporativo o solicita al administrador de tu empresa registrarlo en el directorio."
+          t(
+            "Por favor selecciona un pasajero corporativo o solicita al administrador de tu empresa registrarlo en el directorio.",
+            "Please select a corporate passenger or ask your company administrator to register them in the directory."
+          )
         );
       }
 
@@ -882,7 +928,11 @@ export default function NuevaSolicitudPortalB2BPage() {
         throw new Error(
           formatFriendlyError(
             callableErr,
-            "No pudimos registrar tu reserva en este momento. Por favor revisa los datos e intenta de nuevo."
+            t(
+              "No pudimos registrar tu reserva en este momento. Por favor revisa los datos e intenta de nuevo.",
+              "We could not register your booking at this time. Please review the details and try again."
+            ),
+            isEn
           )
         );
       }
@@ -926,15 +976,25 @@ export default function NuevaSolicitudPortalB2BPage() {
 
       toast.success(
         isImmediate
-          ? "¡Tu solicitud de traslado inmediato fue recibida! En breve te asignaremos un conductor."
-          : "¡Tu reserva de traslado ha sido confirmada con éxito! Podrás seguir su estado en tiempo real."
+          ? t(
+              "¡Tu solicitud de traslado inmediato fue recibida! En breve te asignaremos un conductor.",
+              "Your immediate transfer request was received! We will assign a driver shortly."
+            )
+          : t(
+              "¡Tu reserva de traslado ha sido confirmada con éxito! Podrás seguir su estado en tiempo real.",
+              "Your transfer booking has been confirmed! You can track its status in real time."
+            )
       );
 
       router.push("/");
     } catch (err: any) {
       const friendlyMsg = formatFriendlyError(
         err,
-        "No pudimos registrar tu solicitud de traslado. Por favor intenta nuevamente."
+        t(
+          "No pudimos registrar tu solicitud de traslado. Por favor intenta nuevamente.",
+          "We could not register your transfer request. Please try again."
+        ),
+        isEn
       );
       setError(friendlyMsg);
       toast.error(friendlyMsg);
@@ -964,7 +1024,9 @@ export default function NuevaSolicitudPortalB2BPage() {
                   : "Solicitar Traslado Corporativo (El Salvador)"}
               </h1>
               <p className="text-xs text-[#7C8FAC]">
-                {company?.tradeName || "Portal Corporativo B2B"} ·{" "}
+                {company?.tradeName ||
+                  t("Portal Corporativo B2B", "B2B Corporate Portal")}{" "}
+                ·{" "}
                 {isEn
                   ? "Corporate Transfer Service"
                   : "Servicio de Transporte Corporativo"}
@@ -1000,7 +1062,10 @@ export default function NuevaSolicitudPortalB2BPage() {
             <div className="modern-card p-6 space-y-4">
               <div className="flex items-center justify-between border-b border-[#E5EAEF] pb-3">
                 <h2 className="text-sm font-bold text-[#2A3547]">
-                  1. Origen, Paradas Intermedias y Destino
+                  {t(
+                    "1. Origen, Paradas Intermedias y Destino",
+                    "1. Pickup, Intermediate Stops & Destination"
+                  )}
                 </h2>
                 <button
                   type="button"
@@ -1008,7 +1073,7 @@ export default function NuevaSolicitudPortalB2BPage() {
                   className="text-xs font-semibold text-[#5D87FF] flex items-center space-x-1 hover:underline cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Agregar Parada</span>
+                  <span>{t("Agregar Parada", "Add Stop")}</span>
                 </button>
               </div>
 
@@ -1016,12 +1081,16 @@ export default function NuevaSolicitudPortalB2BPage() {
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[#2A3547]">
-                    Punto de Origen <span className="text-[#FA896B]">*</span>
+                    {t("Punto de Origen", "Pickup Point")}{" "}
+                    <span className="text-[#FA896B]">*</span>
                   </span>
                 </div>
 
                 <GoogleAddressAutocomplete
-                  placeholder="Buscar dirección o punto de interés (ej. WTC, Sheraton, Hilton, Calle El Mirador...)"
+                  placeholder={t(
+                    "Buscar dirección o punto de interés (ej. WTC, Sheraton, Hilton, Calle El Mirador...)",
+                    "Search address or landmark (e.g., WTC, Sheraton, Hilton, Calle El Mirador...)"
+                  )}
                   value={originCoord.address}
                   isVerified={originCoord.isVerified}
                   required
@@ -1044,7 +1113,10 @@ export default function NuevaSolicitudPortalB2BPage() {
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold text-[#5D87FF] uppercase">
-                      Parada Intermedia #{idx + 1}
+                      {t(
+                        `Parada Intermedia #${idx + 1}`,
+                        `Intermediate Stop #${idx + 1}`
+                      )}
                     </span>
                     <div className="flex items-center space-x-2">
                       <div className="relative">
@@ -1058,13 +1130,16 @@ export default function NuevaSolicitudPortalB2BPage() {
                           className="text-[11px] font-semibold text-[#5D87FF] bg-white border border-[#DFE5EF] hover:border-[#5D87FF] px-2 py-0.5 rounded-[5px] flex items-center space-x-1 transition cursor-pointer"
                         >
                           <Building className="w-3 h-3" />
-                          <span>Hubs SV</span>
+                          <span>{t("Hubs SV", "SV Hubs")}</span>
                           <ChevronDown className="w-3 h-3" />
                         </button>
                         {openStopHubsIdx === idx && (
                           <div className="absolute right-0 top-full mt-1 w-80 bg-white rounded-[8px] shadow-xl border border-[#DFE5EF] z-30 py-1.5 max-h-64 overflow-y-auto">
                             <div className="px-3 py-1 text-[10px] font-bold text-[#7C8FAC] uppercase tracking-wide border-b border-[#E5EAEF] mb-1">
-                              Seleccionar Parada Corporativa
+                              {t(
+                                "Seleccionar Parada Corporativa",
+                                "Select Corporate Stop"
+                              )}
                             </div>
                             {EL_SALVADOR_LOCATIONS.map((loc, i) => (
                               <button
@@ -1110,14 +1185,17 @@ export default function NuevaSolicitudPortalB2BPage() {
                           setStops((prev) => prev.filter((_, i) => i !== idx))
                         }
                         className="p-1 text-[#FA896B] hover:bg-[#FDEDE8] rounded cursor-pointer"
-                        title="Eliminar parada"
+                        title={t("Eliminar parada", "Remove stop")}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
                   <GoogleAddressAutocomplete
-                    placeholder="Buscar punto intermedio en El Salvador..."
+                    placeholder={t(
+                      "Buscar punto intermedio en El Salvador...",
+                      "Search intermediate stop in El Salvador..."
+                    )}
                     value={st.address}
                     isVerified={st.isVerified}
                     onChange={(sel) => {
@@ -1143,12 +1221,16 @@ export default function NuevaSolicitudPortalB2BPage() {
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[#2A3547]">
-                    Punto de Destino <span className="text-[#FA896B]">*</span>
+                    {t("Punto de Destino", "Destination Point")}{" "}
+                    <span className="text-[#FA896B]">*</span>
                   </span>
                 </div>
 
                 <GoogleAddressAutocomplete
-                  placeholder="Buscar destino en El Salvador (ej. Aeropuerto Comalapa, Zona Franca, Hotel...)"
+                  placeholder={t(
+                    "Buscar destino en El Salvador (ej. Aeropuerto Comalapa, Zona Franca, Hotel...)",
+                    "Search destination in El Salvador (e.g., Comalapa Airport, Free Zone, Hotel...)"
+                  )}
                   value={destinationCoord.address}
                   isVerified={destinationCoord.isVerified}
                   required
@@ -1168,11 +1250,19 @@ export default function NuevaSolicitudPortalB2BPage() {
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-bold text-[#2A3547] flex items-center space-x-1.5">
                     <MapPin className="w-3.5 h-3.5 text-[#5D87FF]" />
-                    <span>Ruta Vial y Tiempo Estimado en Vivo (Google Maps API SV)</span>
+                    <span>
+                      {t(
+                        "Ruta Vial y Tiempo Estimado en Vivo (Google Maps API SV)",
+                        "Live Road Route & Estimated Time (Google Maps API SV)"
+                      )}
+                    </span>
                   </span>
                   {googleDistanceKm !== null && googleDistanceKm > 0 && (
                     <span className="text-[11px] font-semibold text-[#13DEB9]">
-                      Calculado por DirectionsService
+                      {t(
+                        "Calculado por DirectionsService",
+                        "Calculated by DirectionsService"
+                      )}
                     </span>
                   )}
                 </div>
@@ -1198,12 +1288,19 @@ export default function NuevaSolicitudPortalB2BPage() {
                       onChange={(e) => setRoundTrip(e.target.checked)}
                       className="rounded text-[#5D87FF]"
                     />
-                    <span>Viaje Ida y Vuelta (2x km)</span>
+                    <span>
+                      {t("Viaje Ida y Vuelta (2x km)", "Round Trip (2x km)")}
+                    </span>
                   </label>
 
                   <div className="flex items-center space-x-1.5 text-[11px] text-[#5A6A85] bg-[#F6F9FC] px-2.5 py-1 rounded border border-[#E5EAEF]">
                     <Clock className="w-3.5 h-3.5 text-[#5D87FF]" />
-                    <span>Anticipación mínima requerida:</span>
+                    <span>
+                      {t(
+                        "Anticipación mínima requerida:",
+                        "Minimum advance notice required:"
+                      )}
+                    </span>
                     <select
                       value={advanceHours}
                       onChange={(e) => {
@@ -1213,17 +1310,36 @@ export default function NuevaSolicitudPortalB2BPage() {
                       }}
                       className="bg-white border border-[#DFE5EF] rounded px-1.5 py-0.5 text-[11px] font-bold text-[#5D87FF]"
                     >
-                      <option value={3}>3 horas (Requisito general SV)</option>
-                      <option value={6}>6 horas (Recomendado corporativo)</option>
-                      <option value={12}>12 horas</option>
-                      <option value={24}>24 horas</option>
+                      <option value={3}>
+                        {t(
+                          "3 horas (Requisito general SV)",
+                          "3 hours (General SV requirement)"
+                        )}
+                      </option>
+                      <option value={6}>
+                        {t(
+                          "6 horas (Recomendado corporativo)",
+                          "6 hours (Corporate recommended)"
+                        )}
+                      </option>
+                      <option value={12}>
+                        {t("12 horas", "12 hours")}
+                      </option>
+                      <option value={24}>
+                        {t("24 horas", "24 hours")}
+                      </option>
                     </select>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="flex items-center space-x-2">
-                    <span className="text-xs font-semibold text-[#2A3547]">Fecha y Hora de Salida *:</span>
+                    <span className="text-xs font-semibold text-[#2A3547]">
+                      {t(
+                        "Fecha y Hora de Salida *:",
+                        "Departure Date & Time *:"
+                      )}
+                    </span>
                     <input
                       type="datetime-local"
                       value={scheduledDateTime}
@@ -1232,8 +1348,20 @@ export default function NuevaSolicitudPortalB2BPage() {
                       required
                     />
                   </div>
+                  {scheduledDateTime &&
+                    !Number.isNaN(new Date(scheduledDateTime).getTime()) && (
+                      <span className="text-[11px] text-[#7C8FAC]">
+                        {new Date(scheduledDateTime).toLocaleString(
+                          isEn ? "en-US" : "es-SV",
+                          { dateStyle: "medium", timeStyle: "short" }
+                        )}
+                      </span>
+                    )}
                   <span className="text-[11px] font-semibold text-[#D97706] bg-[#FEF5E5] px-2 py-0.5 rounded border border-[#FFAE1F]/30">
-                    Viajes inmediatos inhabilitados hasta habilitar flota cercana
+                    {t(
+                      "Viajes inmediatos inhabilitados hasta habilitar flota cercana",
+                      "Immediate trips disabled until nearby fleet is enabled"
+                    )}
                   </span>
                 </div>
               </div>
@@ -1242,7 +1370,10 @@ export default function NuevaSolicitudPortalB2BPage() {
             {/* Pasajeros, Categoría, Centro de Costo y Carga */}
             <div className="modern-card p-6 space-y-4">
               <h2 className="text-sm font-bold text-[#2A3547] border-b border-[#E5EAEF] pb-3">
-                2. Pasajeros, Categoría Vehicular, Centro de Costo y Carga
+                {t(
+                  "2. Pasajeros, Categoría Vehicular, Centro de Costo y Carga",
+                  "2. Passengers, Vehicle Category, Cost Center & Cargo"
+                )}
               </h2>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1301,7 +1432,9 @@ export default function NuevaSolicitudPortalB2BPage() {
                         >
                           {category.name}
                           {typeof category.maximumPassengers === "number"
-                            ? ` (hasta ${category.maximumPassengers} pax)`
+                            ? isEn
+                              ? ` (up to ${category.maximumPassengers} pax)`
+                              : ` (hasta ${category.maximumPassengers} pax)`
                             : ""}
                         </option>
                       ))
@@ -1333,7 +1466,10 @@ export default function NuevaSolicitudPortalB2BPage() {
                   <div className="pt-1 flex flex-wrap items-center gap-2">
                     <a
                       href={`https://wa.me/${LILO_DIRECT_CONTACT.whatsapp.replace(/[^\d]/g, "")}?text=${encodeURIComponent(
-                        `Hola Lilo, requiero cotizar un viaje corporativo para ${passengersCount} pasajeros en El Salvador.`
+                        t(
+                          `Hola Lilo, requiero cotizar un viaje corporativo para ${passengersCount} pasajeros en El Salvador.`,
+                          `Hello Lilo, I need a quote for a corporate transfer for ${passengersCount} passengers in El Salvador.`
+                        )
                       )}`}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -1345,7 +1481,9 @@ export default function NuevaSolicitudPortalB2BPage() {
                       href={`tel:${LILO_DIRECT_CONTACT.phone}`}
                       className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-white border border-[#DFE5EF] text-[#2A3547] rounded font-bold hover:bg-slate-50 transition"
                     >
-                      <span>Llamar: {LILO_DIRECT_CONTACT.phone}</span>
+                      <span>
+                        {t("Llamar:", "Call:")} {LILO_DIRECT_CONTACT.phone}
+                      </span>
                     </a>
                     <span className="text-[11px] text-[#5A6A85]">· {LILO_DIRECT_CONTACT.email}</span>
                   </div>
@@ -1355,7 +1493,10 @@ export default function NuevaSolicitudPortalB2BPage() {
               {travellers.length > 0 && (
                 <div>
                   <label className="text-xs font-semibold text-[#5A6A85] block mb-1">
-                    Viajero Corporativo Hospedado (Directorio de Empresa · LO-4.2)
+                    {t(
+                      "Viajero Corporativo Hospedado (Directorio de Empresa · LO-4.2)",
+                      "Hosted Corporate Traveller (Company Directory · LO-4.2)"
+                    )}
                   </label>
                   <select
                     value={travellerId}
@@ -1373,7 +1514,10 @@ export default function NuevaSolicitudPortalB2BPage() {
                     className="w-full text-xs border border-[#DFE5EF] rounded-[6px] px-3 py-2.5 bg-white"
                   >
                     <option value="">
-                      -- Seleccionar viajero frecuente o ingresar manual --
+                      {t(
+                        "-- Seleccionar viajero frecuente o ingresar manual --",
+                        "-- Select frequent traveller or enter manually --"
+                      )}
                     </option>
                     {travellers.map((tr) => (
                       <option key={tr.id} value={tr.id}>
@@ -1388,7 +1532,10 @@ export default function NuevaSolicitudPortalB2BPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-semibold text-[#5A6A85] block mb-1">
-                    Centro de Costo / Departamento
+                    {t(
+                      "Centro de Costo / Departamento",
+                      "Cost Center / Department"
+                    )}
                   </label>
                   <select
                     value={costCenterId}
@@ -1397,20 +1544,26 @@ export default function NuevaSolicitudPortalB2BPage() {
                   >
                     {costCenters.length === 0 ? (
                       <option value="">
-                        Sin centro de costo registrado en la empresa
+                        {t(
+                          "Sin centro de costo registrado en la empresa",
+                          "No cost center registered for this company"
+                        )}
                       </option>
                     ) : (
                       <>
                         {costCenters.length > 1 && (
                           <option value="">
-                            -- Seleccionar centro de costo --
+                            {t(
+                              "-- Seleccionar centro de costo --",
+                              "-- Select cost center --"
+                            )}
                           </option>
                         )}
                         {costCenters.map((cc) => (
                           <option key={cc.id} value={cc.id}>
                             {cc.code ? `${cc.code} — ` : ""}
                             {cc.name}
-                            {formatCostCentreCeiling(cc)}
+                            {formatCostCentreCeiling(cc, isEn)}
                           </option>
                         ))}
                       </>
@@ -1424,11 +1577,16 @@ export default function NuevaSolicitudPortalB2BPage() {
                           : "text-[#7C8FAC]"
                       }`}
                     >
-                      {describeCostCentreBalance(chosenCostCentre)}
+                      {describeCostCentreBalance(chosenCostCentre, isEn)}
                       {exceedsAvailable
-                        ? ` — la reserva ($${effectiveTotalAmount.toFixed(
-                            2
-                          )}) supera lo disponible`
+                        ? t(
+                            ` — la reserva ($${effectiveTotalAmount.toFixed(
+                              2
+                            )}) supera lo disponible`,
+                            ` — booking ($${effectiveTotalAmount.toFixed(
+                              2
+                            )}) exceeds available balance`
+                          )
                         : ""}
                     </p>
                   )}
@@ -1453,21 +1611,35 @@ export default function NuevaSolicitudPortalB2BPage() {
                         }`}
                       >
                         <span className="font-bold">
-                          Saldo disponible ({selectedCC.name}):{" "}
+                          {t("Saldo disponible", "Available balance")} (
+                          {selectedCC.name}):{" "}
                           {hasLimit
                             ? `$${(available ?? 0).toFixed(2)} USD`
-                            : "Sin límite definido"}
+                            : t("Sin límite definido", "No limit defined")}
                         </span>
                         {" · "}
                         <span>
                           {hasLimit
-                            ? `Techo: $${Number(selectedCC.budgetLimit).toFixed(2)}`
-                            : "Techo: SIN LÍMITE"}
-                          {` · Consumido: $${spent.toFixed(2)} · Reservado: $${reserved.toFixed(2)}`}
+                            ? `${t("Techo", "Cap")}: $${Number(
+                                selectedCC.budgetLimit
+                              ).toFixed(2)}`
+                            : t("Techo: SIN LÍMITE", "Cap: NO LIMIT")}
+                          {` · ${t("Consumido", "Spent")}: $${spent.toFixed(
+                            2
+                          )} · ${t("Reservado", "Reserved")}: $${reserved.toFixed(
+                            2
+                          )}`}
                         </span>
                         {exceedsAvailable && (
                           <div className="font-bold text-[#C62828] mt-1">
-                            Atención: Esta reserva estimada (${effectiveTotalAmount.toFixed(2)}) supera el saldo disponible.
+                            {t(
+                              `Atención: Esta reserva estimada ($${effectiveTotalAmount.toFixed(
+                                2
+                              )}) supera el saldo disponible.`,
+                              `Warning: This estimated booking ($${effectiveTotalAmount.toFixed(
+                                2
+                              )}) exceeds the available balance.`
+                            )}
                           </div>
                         )}
                       </div>
@@ -1477,7 +1649,7 @@ export default function NuevaSolicitudPortalB2BPage() {
 
                 <div>
                   <label className="text-xs font-semibold text-[#5A6A85] block mb-1">
-                    Teléfono de Contacto (+503)
+                    {t("Teléfono de Contacto (+503)", "Contact Phone (+503)")}
                   </label>
                   <input
                     type="text"
@@ -1490,11 +1662,17 @@ export default function NuevaSolicitudPortalB2BPage() {
 
               <div>
                 <label className="text-xs font-semibold text-[#5A6A85] block mb-1">
-                  Nombres de Pasajeros (separados por coma)
+                  {t(
+                    "Nombres de Pasajeros (separados por coma)",
+                    "Passenger Names (comma-separated)"
+                  )}
                 </label>
                 <input
                   type="text"
-                  placeholder="Ej. Carlos Rivas, María Hernández"
+                  placeholder={t(
+                    "Ej. Carlos Rivas, María Hernández",
+                    "e.g. Carlos Rivas, Maria Hernandez"
+                  )}
                   value={passengerNamesInput}
                   onChange={(e) => setPassengerNamesInput(e.target.value)}
                   className="w-full text-xs border border-[#DFE5EF] rounded-[6px] px-3 py-2.5"
@@ -1509,14 +1687,19 @@ export default function NuevaSolicitudPortalB2BPage() {
                     onChange={(e) => setHasCargo(e.target.checked)}
                     className="rounded text-[#5D87FF]"
                   />
-                  <span>Incluye Carga / Equipos</span>
+                  <span>
+                    {t("Incluye Carga / Equipos", "Includes Cargo / Equipment")}
+                  </span>
                 </label>
 
                 {hasCargo && (
                   <div className="sm:col-span-2">
                     <input
                       type="text"
-                      placeholder="Describe la carga, herramientas o muestras..."
+                      placeholder={t(
+                        "Describe la carga, herramientas o muestras...",
+                        "Describe cargo, tools, or samples..."
+                      )}
                       value={cargoDescription}
                       onChange={(e) => setCargoDescription(e.target.value)}
                       className="w-full text-xs border border-[#DFE5EF] rounded-[6px] px-3 py-2"
@@ -1534,34 +1717,46 @@ export default function NuevaSolicitudPortalB2BPage() {
                 <Calculator className="w-5 h-5 text-[#5D87FF]" />
                 <h3 className="text-sm font-bold text-[#2A3547]">
                   {isCompanyAdmin
-                    ? "Cotización Oficial B2B (SV)"
-                    : "Resumen Operativo del Traslado (Analista)"}
+                    ? t("Cotización Oficial B2B (SV)", "Official B2B Quote (SV)")
+                    : t(
+                        "Resumen Operativo del Traslado (Analista)",
+                        "Transfer Operational Summary (Analyst)"
+                      )}
                 </h3>
               </div>
 
               <div className="space-y-2.5 text-xs">
                 <div className="flex justify-between">
-                  <span className="text-[#7C8FAC]">Categoría:</span>
+                  <span className="text-[#7C8FAC]">
+                    {t("Categoría:", "Category:")}
+                  </span>
                   <span className="font-bold text-[#2A3547] uppercase">
                     {!categoriesReadyForCurrentCount
                       ? isEn
                         ? "Loading..."
                         : "Cargando…"
-                      : selectedCategoryName || "Sin categoría asignable"}
+                      : selectedCategoryName ||
+                        t("Sin categoría asignable", "No assignable category")}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#7C8FAC]">Modalidad:</span>
+                  <span className="text-[#7C8FAC]">
+                    {t("Modalidad:", "Trip Type:")}
+                  </span>
                   <span className="font-semibold text-[#2A3547]">
-                    {roundTrip ? "Ida y Vuelta (2x)" : "Solo Ida (1x)"}
+                    {roundTrip
+                      ? t("Ida y Vuelta (2x)", "Round Trip (2x)")
+                      : t("Solo Ida (1x)", "One Way (1x)")}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#7C8FAC]">Distancia a cobrar:</span>
+                  <span className="text-[#7C8FAC]">
+                    {t("Distancia a cobrar:", "Billable distance:")}
+                  </span>
                   <span className="font-bold text-[#2A3547]">
                     {effectiveChargedDistance} km{" "}
                     <span className="text-[11px] font-normal text-[#7C8FAC]">
-                      (Mín: {effectiveMinDistance} km)
+                      ({t("Mín:", "Min:")} {effectiveMinDistance} km)
                     </span>
                   </span>
                 </div>
@@ -1577,7 +1772,8 @@ export default function NuevaSolicitudPortalB2BPage() {
                     </div>
                     <div className="flex justify-between border-t border-[#E5EAEF] pt-2">
                       <span className="text-[#7C8FAC]">
-                        Subtotal Base ({effectiveChargedDistance} km):
+                        {t("Subtotal Base", "Base Subtotal")} (
+                        {effectiveChargedDistance} km):
                       </span>
                       <span className="font-semibold text-[#2A3547]">
                         ${effectiveBaseAmount.toFixed(2)} USD
@@ -1629,7 +1825,10 @@ export default function NuevaSolicitudPortalB2BPage() {
                 )
               ) : (
                 <div className="bg-[#ECF2FF] p-3.5 rounded-[8px] text-center text-xs text-[#5A6A85]">
-                  Los montos financieros y techos de consumo son visibles únicamente para el Administrador de Empresa (LO-4.2).
+                  {t(
+                    "Los montos financieros y techos de consumo son visibles únicamente para el Administrador de Empresa (LO-4.2).",
+                    "Financial amounts and spending caps are visible only to the Company Administrator (LO-4.2)."
+                  )}
                 </div>
               )}
 

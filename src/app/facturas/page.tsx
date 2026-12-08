@@ -11,6 +11,7 @@ import {
   CreditCard,
   ExternalLink,
   FileText,
+  Globe,
   History,
   Landmark,
   Lock,
@@ -21,6 +22,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import {
   B2BInvoiceRow,
   CompanyPaymentRow,
@@ -56,6 +58,7 @@ function FacturasContent() {
   const paidRefParam = searchParams.get("paidRef");
 
   const { user, company, companyRole, loading: authLoading } = useAuth();
+  const { isEn, t, toggleLang } = useLanguage();
   const isCompanyAdmin = companyRole === "company_admin";
 
   const [activeTab, setActiveTab] = useState<"invoices" | "payments">("invoices");
@@ -119,13 +122,17 @@ function FacturasContent() {
     } catch (err: any) {
       const msg = formatFriendlyError(
         err,
-        "No pudimos cargar las facturas de tu empresa."
+        t(
+          "No pudimos cargar las facturas de tu empresa.",
+          "We could not load your company's invoices."
+        ),
+        isEn
       );
       setInvoicesError(msg);
     } finally {
       setLoadingInvoices(false);
     }
-  }, [user, isCompanyAdmin]);
+  }, [user, isCompanyAdmin, isEn, t]);
 
   const loadPaymentsHistory = useCallback(async () => {
     if (!user || !isCompanyAdmin) return;
@@ -136,12 +143,19 @@ function FacturasContent() {
       setPaymentsTotals(res.data.totals || null);
     } catch (err: any) {
       toast.error(
-        formatFriendlyError(err, "No pudimos cargar el historial de pagos.")
+        formatFriendlyError(
+          err,
+          t(
+            "No pudimos cargar el historial de pagos.",
+            "We could not load the payment history."
+          ),
+          isEn
+        )
       );
     } finally {
       setLoadingPaymentsHistory(false);
     }
-  }, [user, isCompanyAdmin]);
+  }, [user, isCompanyAdmin, isEn, t]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -160,13 +174,16 @@ function FacturasContent() {
   useEffect(() => {
     if (paidRefParam && isCompanyAdmin && user) {
       toast(
-        `Verificando el estado actualizado de la factura ${paidRefParam}...`,
+        t(
+          `Verificando el estado actualizado de la factura ${paidRefParam}...`,
+          `Checking the updated status of invoice ${paidRefParam}...`
+        ),
         { icon: "🔄" }
       );
       void loadInvoices();
       void loadPaymentsHistory();
     }
-  }, [paidRefParam, isCompanyAdmin, user, loadInvoices, loadPaymentsHistory]);
+  }, [paidRefParam, isCompanyAdmin, user, loadInvoices, loadPaymentsHistory, t]);
 
   const openInvoicePayments = async (invoice: B2BInvoiceRow) => {
     setSelectedInvoiceForPayments(invoice);
@@ -180,7 +197,14 @@ function FacturasContent() {
       setInvoicePayments(res.data.payments || []);
     } catch (err: any) {
       toast.error(
-        formatFriendlyError(err, "No pudimos consultar los pagos de esta factura.")
+        formatFriendlyError(
+          err,
+          t(
+            "No pudimos consultar los pagos de esta factura.",
+            "We could not retrieve the payments for this invoice."
+          ),
+          isEn
+        )
       );
     } finally {
       setLoadingInvoicePayments(false);
@@ -201,12 +225,22 @@ function FacturasContent() {
       if (res.data?.url) {
         window.open(res.data.url, "_blank", "noopener,noreferrer");
         toast.success(
-          "Enlace de pago abierto. Al completar el pago, actualiza esta vista para confirmar."
+          t(
+            "Enlace de pago abierto. Al completar el pago, actualiza esta vista para confirmar.",
+            "Payment link opened. Once you complete the payment, refresh this view to confirm."
+          )
         );
       }
     } catch (err: any) {
       toast.error(
-        formatFriendlyError(err, "No pudimos obtener el link de pago de la factura.")
+        formatFriendlyError(
+          err,
+          t(
+            "No pudimos obtener el link de pago de la factura.",
+            "We could not obtain the invoice payment link."
+          ),
+          isEn
+        )
       );
     } finally {
       setCreatingLinkRef(null);
@@ -216,9 +250,13 @@ function FacturasContent() {
   const handleCopyReference = async (reference: string) => {
     try {
       await navigator.clipboard.writeText(reference);
-      toast.success(`Referencia ${reference} copiada.`);
+      toast.success(
+        t(`Referencia ${reference} copiada.`, `Reference ${reference} copied.`)
+      );
     } catch {
-      toast.error("No pudimos copiar al portapapeles.");
+      toast.error(
+        t("No pudimos copiar al portapapeles.", "We could not copy to clipboard.")
+      );
     }
   };
 
@@ -232,7 +270,7 @@ function FacturasContent() {
   if (authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F2F6FA] text-sm text-[#5A6A85]">
-        Cargando Portal B2B...
+        {t("Cargando Portal B2B...", "Loading B2B Portal...")}
       </div>
     );
   }
@@ -247,19 +285,33 @@ function FacturasContent() {
             <Lock className="w-6 h-6" />
           </div>
           <h1 className="text-lg font-bold text-[#2A3547]">
-            Sección exclusiva para Administrador
+            {t(
+              "Sección exclusiva para Administrador",
+              "Administrator-only section"
+            )}
           </h1>
           <p className="text-xs text-[#5A6A85] leading-relaxed">
-            La consulta de facturas, deuda y pagos corporativos está habilitada
-            únicamente para usuarios con rol <strong>Administrador de Empresa</strong>{" "}
-            (<code className="text-[11px]">company_admin</code>).
+            {isEn ? (
+              <>
+                Corporate invoices, debt, and payments are only enabled for users with
+                the <strong>Company Administrator</strong> role (
+                <code className="text-[11px]">company_admin</code>).
+              </>
+            ) : (
+              <>
+                La consulta de facturas, deuda y pagos corporativos está habilitada
+                únicamente para usuarios con rol{" "}
+                <strong>Administrador de Empresa</strong> (
+                <code className="text-[11px]">company_admin</code>).
+              </>
+            )}
           </p>
           <button
             type="button"
             onClick={() => router.push("/")}
             className="px-4 py-2 bg-[#5D87FF] text-white text-xs font-bold rounded-[7px] hover:bg-[#4570EA] cursor-pointer"
           >
-            Volver al Portal
+            {t("Volver al Portal", "Back to Portal")}
           </button>
         </div>
       </div>
@@ -279,7 +331,7 @@ function FacturasContent() {
               type="button"
               onClick={() => router.push("/")}
               className="p-2 rounded-[7px] border border-[#DFE5EF] text-[#5A6A85] hover:bg-slate-50 cursor-pointer"
-              title="Volver al inicio"
+              title={t("Volver al inicio", "Back to home")}
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
@@ -293,27 +345,39 @@ function FacturasContent() {
             <div className="hidden sm:block h-6 w-px bg-[#E5EAEF]" />
             <div>
               <h1 className="text-sm sm:text-base font-bold text-[#2A3547]">
-                Facturas y Pagos Corporativos
+                {t("Facturas y Pagos Corporativos", "Corporate Invoices & Payments")}
               </h1>
               <p className="text-[11px] text-[#7C8FAC]">
-                {company?.tradeName || "Empresa B2B"} · El Salvador (USD)
+                {company?.tradeName || t("Empresa B2B", "B2B Company")} · El Salvador (USD)
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void refreshAll()}
-            disabled={loadingInvoices || loadingPaymentsHistory}
-            className="px-3 py-1.5 text-xs font-semibold border border-[#DFE5EF] rounded-[7px] bg-white text-[#5D87FF] hover:bg-[#ECF2FF] flex items-center space-x-1.5 disabled:opacity-50 cursor-pointer"
-          >
-            <RefreshCw
-              className={`w-3.5 h-3.5 ${
-                loadingInvoices || loadingPaymentsHistory ? "animate-spin" : ""
-              }`}
-            />
-            <span>Actualizar</span>
-          </button>
+          <div className="flex items-center space-x-2">
+            {/* Selector Bilingüe ES / EN */}
+            <button
+              type="button"
+              onClick={toggleLang}
+              className="text-xs border border-[#DFE5EF] rounded-[7px] px-2.5 py-1.5 bg-white text-[#5D87FF] font-bold flex items-center space-x-1 hover:bg-slate-50 cursor-pointer"
+            >
+              <Globe className="w-3.5 h-3.5" />
+              <span>{isEn ? "EN 🇺🇸 / ES" : "ES 🇸🇻 / EN"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void refreshAll()}
+              disabled={loadingInvoices || loadingPaymentsHistory}
+              className="px-3 py-1.5 text-xs font-semibold border border-[#DFE5EF] rounded-[7px] bg-white text-[#5D87FF] hover:bg-[#ECF2FF] flex items-center space-x-1.5 disabled:opacity-50 cursor-pointer"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${
+                  loadingInvoices || loadingPaymentsHistory ? "animate-spin" : ""
+                }`}
+              />
+              <span>{t("Actualizar", "Refresh")}</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -335,13 +399,16 @@ function FacturasContent() {
             <>
               <div className="bg-white rounded-[10px] border border-[#E5EAEF] p-5">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#5A6A85]">
-                  Deuda Total Pendiente
+                  {t("Deuda Total Pendiente", "Total Outstanding Debt")}
                 </span>
                 <p className="text-2xl font-extrabold text-[#2A3547] mt-1">
                   {formatInvoiceMoney(outstanding.total, currency, decimals)}
                 </p>
                 <span className="text-xs text-[#7C8FAC]">
-                  Ya descuenta pagos aprobados
+                  {t(
+                    "Ya descuenta pagos aprobados",
+                    "Approved payments already deducted"
+                  )}
                 </span>
               </div>
 
@@ -353,7 +420,7 @@ function FacturasContent() {
                 }`}
               >
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#5A6A85]">
-                  Saldo Vencido
+                  {t("Saldo Vencido", "Overdue Balance")}
                 </span>
                 <p
                   className={`text-2xl font-extrabold mt-1 ${
@@ -364,32 +431,39 @@ function FacturasContent() {
                 </p>
                 <span className="text-xs text-[#7C8FAC]">
                   {outstanding.overdueCount}{" "}
-                  {outstanding.overdueCount === 1 ? "factura vencida" : "facturas vencidas"}
+                  {outstanding.overdueCount === 1
+                    ? t("factura vencida", "overdue invoice")
+                    : t("facturas vencidas", "overdue invoices")}
                 </span>
               </div>
 
               <div className="bg-white rounded-[10px] border border-[#E5EAEF] p-5">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#5A6A85]">
-                  Pendiente en Plazo
+                  {t("Pendiente en Plazo", "Pending Within Term")}
                 </span>
                 <p className="text-2xl font-extrabold text-[#5D87FF] mt-1">
                   {formatInvoiceMoney(outstanding.pendingTotal, currency, decimals)}
                 </p>
                 <span className="text-xs text-[#7C8FAC]">
                   {outstanding.pendingCount}{" "}
-                  {outstanding.pendingCount === 1 ? "factura vigente" : "facturas vigentes"}
+                  {outstanding.pendingCount === 1
+                    ? t("factura vigente", "current invoice")
+                    : t("facturas vigentes", "current invoices")}
                 </span>
               </div>
 
               <div className="bg-white rounded-[10px] border border-[#E5EAEF] p-5">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#5A6A85]">
-                  Facturas Emitidas Listadas
+                  {t("Facturas Emitidas Listadas", "Listed Issued Invoices")}
                 </span>
                 <p className="text-2xl font-extrabold text-[#2A3547] mt-1">
                   {outstanding.invoiceCount}
                 </p>
                 <span className="text-xs text-[#7C8FAC]">
-                  Una factura por centro de costo/período
+                  {t(
+                    "Una factura por centro de costo/período",
+                    "One invoice per cost center/period"
+                  )}
                 </span>
               </div>
             </>
@@ -399,15 +473,25 @@ function FacturasContent() {
         {/* Nota de contrato S16 */}
         <div className="px-4 py-2.5 rounded-[8px] bg-[#ECF2FF] border border-[#D8E5FF] text-xs text-[#2A3547] flex items-center justify-between flex-wrap gap-2">
           <span>
-            <strong>Nota contable:</strong> Pagar una factura salda tu deuda
-            corporativa; el presupuesto de cada Centro de Costo se reinicia al cierre
-            del período.
+            {isEn ? (
+              <>
+                <strong>Accounting note:</strong> Paying an invoice settles your
+                corporate debt; each Cost Center budget resets at the end of the
+                period.
+              </>
+            ) : (
+              <>
+                <strong>Nota contable:</strong> Pagar una factura salda tu deuda
+                corporativa; el presupuesto de cada Centro de Costo se reinicia al cierre
+                del período.
+              </>
+            )}
           </span>
           {outstanding && outstanding.overdueTotal > 0 && (
             <span className="font-bold text-[#C62828] flex items-center space-x-1">
               <AlertTriangle className="w-4 h-4" />
               <span>
-                Tienes saldo vencido por{" "}
+                {t("Tienes saldo vencido por", "You have an overdue balance of")}{" "}
                 {formatInvoiceMoney(outstanding.overdueTotal, currency, decimals)}
               </span>
             </span>
@@ -426,7 +510,9 @@ function FacturasContent() {
             }`}
           >
             <Receipt className="w-4 h-4" />
-            <span>Facturas ({invoices.length})</span>
+            <span>
+              {t("Facturas", "Invoices")} ({invoices.length})
+            </span>
           </button>
           <button
             type="button"
@@ -438,7 +524,9 @@ function FacturasContent() {
             }`}
           >
             <History className="w-4 h-4" />
-            <span>Historial de Pagos ({companyPayments.length})</span>
+            <span>
+              {t("Historial de Pagos", "Payment History")} ({companyPayments.length})
+            </span>
           </button>
         </div>
 
@@ -454,40 +542,47 @@ function FacturasContent() {
                   onClick={() => void loadInvoices()}
                   className="px-4 py-2 text-xs font-bold text-white bg-[#5D87FF] rounded-[7px] cursor-pointer"
                 >
-                  Reintentar
+                  {t("Reintentar", "Retry")}
                 </button>
               </div>
             ) : loadingInvoices ? (
               <div className="p-8 text-center text-xs text-[#7C8FAC]">
-                Cargando facturas emitidas...
+                {t("Cargando facturas emitidas...", "Loading issued invoices...")}
               </div>
             ) : invoices.length === 0 ? (
               <div className="p-10 text-center space-y-2">
                 <FileText className="w-8 h-8 text-[#94A3B8] mx-auto" />
                 <p className="text-sm font-semibold text-[#2A3547]">
-                  Aún no hay facturas emitidas para tu empresa
+                  {t(
+                    "Aún no hay facturas emitidas para tu empresa",
+                    "No invoices have been issued for your company yet"
+                  )}
                 </p>
                 <p className="text-xs text-[#7C8FAC]">
-                  Las facturas se generan automáticamente al cerrar cada período por
-                  centro de costo.
+                  {t(
+                    "Las facturas se generan automáticamente al cerrar cada período por centro de costo.",
+                    "Invoices are generated automatically when each period closes per cost center."
+                  )}
                 </p>
               </div>
             ) : (
               <div>
                 {invoices.length >= 100 && (
                   <div className="px-4 py-2.5 bg-[#ECF2FF] border-b border-[#D8E5FF] text-xs text-[#2A3547]">
-                    Mostrando hasta las 100 facturas más recientes y vencidas primero
-                    (límite actual de consulta).
+                    {t(
+                      "Mostrando hasta las 100 facturas más recientes y vencidas primero (límite actual de consulta).",
+                      "Showing up to the 100 most recent invoices with overdue first (current query limit)."
+                    )}
                   </div>
                 )}
                 <div className="px-4 py-3 border-b border-[#E5EAEF] flex items-center gap-2 flex-wrap bg-[#F8FAFC]">
                   {(
                     [
-                      { key: "all", label: `Todas (${invoiceCounts.all})` },
-                      { key: "open", label: `Por pagar (${invoiceCounts.open})` },
-                      { key: "overdue", label: `Vencidas (${invoiceCounts.overdue})` },
-                      { key: "paid", label: `Pagadas (${invoiceCounts.paid})` },
-                      { key: "anulled", label: `Anuladas (${invoiceCounts.anulled})` },
+                      { key: "all", label: `${t("Todas", "All")} (${invoiceCounts.all})` },
+                      { key: "open", label: `${t("Por pagar", "Unpaid")} (${invoiceCounts.open})` },
+                      { key: "overdue", label: `${t("Vencidas", "Overdue")} (${invoiceCounts.overdue})` },
+                      { key: "paid", label: `${t("Pagadas", "Paid")} (${invoiceCounts.paid})` },
+                      { key: "anulled", label: `${t("Anuladas", "Voided")} (${invoiceCounts.anulled})` },
                     ] as const
                   ).map((tab) => (
                     <button
@@ -506,22 +601,25 @@ function FacturasContent() {
                 </div>
                 {filteredInvoices.length === 0 ? (
                   <div className="p-8 text-center text-xs text-[#7C8FAC]">
-                    No hay facturas en el estado seleccionado.
+                    {t(
+                      "No hay facturas en el estado seleccionado.",
+                      "No invoices in the selected status."
+                    )}
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="bg-[#F8FAFC] border-b border-[#E5EAEF] text-[11px] font-bold uppercase text-[#5A6A85]">
-                          <th className="py-3 px-4">Referencia</th>
-                          <th className="py-3 px-4">Centro de Costo</th>
-                          <th className="py-3 px-4">Período</th>
-                          <th className="py-3 px-4">Vencimiento</th>
-                          <th className="py-3 px-4 text-right">Total</th>
-                          <th className="py-3 px-4 text-right">Pagado</th>
-                          <th className="py-3 px-4 text-right">Saldo</th>
-                          <th className="py-3 px-4">Estado</th>
-                          <th className="py-3 px-4 text-right">Acciones</th>
+                          <th className="py-3 px-4">{t("Referencia", "Reference")}</th>
+                          <th className="py-3 px-4">{t("Centro de Costo", "Cost Center")}</th>
+                          <th className="py-3 px-4">{t("Período", "Period")}</th>
+                          <th className="py-3 px-4">{t("Vencimiento", "Due Date")}</th>
+                          <th className="py-3 px-4 text-right">{t("Total", "Total")}</th>
+                          <th className="py-3 px-4 text-right">{t("Pagado", "Paid")}</th>
+                          <th className="py-3 px-4 text-right">{t("Saldo", "Balance")}</th>
+                          <th className="py-3 px-4">{t("Estado", "Status")}</th>
+                          <th className="py-3 px-4 text-right">{t("Acciones", "Actions")}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#E5EAEF] text-xs">
@@ -539,7 +637,7 @@ function FacturasContent() {
                                 type="button"
                                 onClick={() => void handleCopyReference(inv.reference)}
                                 className="p-1 text-[#7C8FAC] hover:text-[#5D87FF] rounded cursor-pointer"
-                                title="Copiar referencia"
+                                title={t("Copiar referencia", "Copy reference")}
                               >
                                 <Copy className="w-3.5 h-3.5" />
                               </button>
@@ -547,11 +645,11 @@ function FacturasContent() {
                           </td>
                           <td className="py-3 px-4 font-medium">{inv.costCentreName}</td>
                           <td className="py-3 px-4 text-[#5A6A85] whitespace-nowrap">
-                            {formatEpochDate(inv.periodStart)} –{" "}
-                            {formatEpochDate(inv.periodEnd)}
+                            {formatEpochDate(inv.periodStart, isEn)} –{" "}
+                            {formatEpochDate(inv.periodEnd, isEn)}
                           </td>
                           <td className="py-3 px-4 text-[#5A6A85] whitespace-nowrap">
-                            {formatEpochDate(inv.dueAtMs)}
+                            {formatEpochDate(inv.dueAtMs, isEn)}
                           </td>
                           <td className="py-3 px-4 text-right font-semibold">
                             {formatInvoiceMoney(inv.total, inv.currency)}
@@ -566,7 +664,7 @@ function FacturasContent() {
                             <span
                               className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold border ${meta.badgeClass}`}
                             >
-                              {meta.label}
+                              {isEn ? meta.labelEn : meta.label}
                             </span>
                           </td>
                           <td className="py-3 px-4">
@@ -576,7 +674,7 @@ function FacturasContent() {
                                 onClick={() => void openInvoicePayments(inv)}
                                 className="px-2.5 py-1 text-[11px] font-semibold border border-[#DFE5EF] rounded-[6px] text-[#5A6A85] hover:bg-slate-100 cursor-pointer"
                               >
-                                Ver pagos
+                                {t("Ver pagos", "View payments")}
                               </button>
                               {payable && (
                                 <>
@@ -589,8 +687,8 @@ function FacturasContent() {
                                     <ExternalLink className="w-3 h-3" />
                                     <span>
                                       {creatingLinkRef === inv.reference
-                                        ? "Abriendo..."
-                                        : "Pagar Link"}
+                                        ? t("Abriendo...", "Opening...")
+                                        : t("Pagar Link", "Pay by Link")}
                                     </span>
                                   </button>
                                   {SHOW_CARD_PAYMENT_OPTION && (
@@ -600,7 +698,7 @@ function FacturasContent() {
                                       className="px-2.5 py-1 text-[11px] font-bold rounded-[6px] bg-[#ECF2FF] hover:bg-[#D8E5FF] text-[#4570EA] flex items-center space-x-1 cursor-pointer"
                                     >
                                       <CreditCard className="w-3 h-3" />
-                                      <span>Tarjeta</span>
+                                      <span>{t("Tarjeta", "Card")}</span>
                                     </button>
                                   )}
                                   {SHOW_BANK_TRANSFER_OPTION && (
@@ -610,7 +708,7 @@ function FacturasContent() {
                                       className="px-2.5 py-1 text-[11px] font-bold rounded-[6px] bg-[#E6FFFA] hover:bg-[#CCFBF1] text-[#0D9488] flex items-center space-x-1 cursor-pointer"
                                     >
                                       <Landmark className="w-3 h-3" />
-                                      <span>Transferencia</span>
+                                      <span>{t("Transferencia", "Bank Transfer")}</span>
                                     </button>
                                   )}
                                 </>
@@ -641,7 +739,10 @@ function FacturasContent() {
                 <div className="bg-white rounded-[10px] border border-[#E5EAEF] p-4 flex items-center justify-between">
                   <div>
                     <span className="text-[11px] font-bold uppercase text-[#5A6A85]">
-                      Total Pagado Aprobado (listado)
+                      {t(
+                        "Total Pagado Aprobado (listado)",
+                        "Total Approved Paid (listed)"
+                      )}
                     </span>
                     <p className="text-xl font-extrabold text-[#0D9488] mt-0.5">
                       {formatInvoiceMoney(
@@ -657,7 +758,10 @@ function FacturasContent() {
                   <div className="bg-white rounded-[10px] border border-[#E5EAEF] p-4 flex items-center justify-between">
                     <div>
                       <span className="text-[11px] font-bold uppercase text-[#5A6A85]">
-                        Transferencias En Revisión (listado)
+                        {t(
+                          "Transferencias En Revisión (listado)",
+                          "Transfers Under Review (listed)"
+                        )}
                       </span>
                       <p className="text-xl font-extrabold text-[#D97706] mt-0.5">
                         {formatInvoiceMoney(
@@ -674,31 +778,38 @@ function FacturasContent() {
             )}
 
             <p className="text-[11px] text-[#7C8FAC]">
-              Los totales anteriores corresponden únicamente a los registros listados
-              (los pagos rechazados se muestran en la tabla pero no suman).
+              {t(
+                "Los totales anteriores corresponden únicamente a los registros listados (los pagos rechazados se muestran en la tabla pero no suman).",
+                "The totals above correspond only to the listed records (rejected payments appear in the table but are not added)."
+              )}
             </p>
 
             <div className="bg-white rounded-[10px] border border-[#E5EAEF] overflow-hidden">
               {loadingPaymentsHistory ? (
                 <div className="p-8 text-center text-xs text-[#7C8FAC]">
-                  Cargando historial de pagos...
+                  {t("Cargando historial de pagos...", "Loading payment history...")}
                 </div>
               ) : companyPayments.length === 0 ? (
                 <div className="p-10 text-center text-xs text-[#7C8FAC]">
-                  No hay pagos registrados todavía.
+                  {t(
+                    "No hay pagos registrados todavía.",
+                    "No payments recorded yet."
+                  )}
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="bg-[#F8FAFC] border-b border-[#E5EAEF] text-[11px] font-bold uppercase text-[#5A6A85]">
-                        <th className="py-3 px-4">Fecha</th>
-                        <th className="py-3 px-4">Factura</th>
-                        <th className="py-3 px-4">Método</th>
-                        <th className="py-3 px-4">Ref. Declarada</th>
-                        <th className="py-3 px-4 text-right">Importe</th>
-                        <th className="py-3 px-4">Estado</th>
-                        <th className="py-3 px-4">Detalle / Comprobante</th>
+                        <th className="py-3 px-4">{t("Fecha", "Date")}</th>
+                        <th className="py-3 px-4">{t("Factura", "Invoice")}</th>
+                        <th className="py-3 px-4">{t("Método", "Method")}</th>
+                        <th className="py-3 px-4">{t("Ref. Declarada", "Declared Ref.")}</th>
+                        <th className="py-3 px-4 text-right">{t("Importe", "Amount")}</th>
+                        <th className="py-3 px-4">{t("Estado", "Status")}</th>
+                        <th className="py-3 px-4">
+                          {t("Detalle / Comprobante", "Details / Receipt")}
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E5EAEF] text-xs">
@@ -707,13 +818,15 @@ function FacturasContent() {
                         return (
                           <tr key={pay.paymentId} className="hover:bg-[#F8FAFC]">
                             <td className="py-3 px-4 text-[#5A6A85] whitespace-nowrap">
-                              {formatEpochDateTime(pay.reportedAtMs)}
+                              {formatEpochDateTime(pay.reportedAtMs, isEn)}
                             </td>
                             <td className="py-3 px-4 font-mono font-semibold">
                               {pay.invoiceReference}
                             </td>
                             <td className="py-3 px-4">
-                              {pay.method === "card" ? "Tarjeta (EPay)" : "Transferencia"}
+                              {pay.method === "card"
+                                ? t("Tarjeta (EPay)", "Card (EPay)")
+                                : t("Transferencia", "Bank Transfer")}
                             </td>
                             <td className="py-3 px-4 font-mono text-[#5A6A85]">
                               {pay.declaredReference || "—"}
@@ -729,13 +842,13 @@ function FacturasContent() {
                               <span
                                 className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold border ${pMeta.badgeClass}`}
                               >
-                                {pMeta.label}
+                                {isEn ? pMeta.labelEn : pMeta.label}
                               </span>
                             </td>
                             <td className="py-3 px-4 space-y-1">
                               {pay.decisionReason && (
                                 <p className="text-[11px] text-[#C62828] font-medium">
-                                  Motivo: {pay.decisionReason}
+                                  {t("Motivo:", "Reason:")} {pay.decisionReason}
                                 </p>
                               )}
                               {isUsableReceiptUrl(pay.receiptUrl) ? (
@@ -746,11 +859,11 @@ function FacturasContent() {
                                   className="inline-flex items-center space-x-1 text-[11px] font-semibold text-[#5D87FF] hover:underline"
                                 >
                                   <ExternalLink className="w-3 h-3" />
-                                  <span>Ver comprobante</span>
+                                  <span>{t("Ver comprobante", "View receipt")}</span>
                                 </a>
                               ) : pay.method === "transfer" ? (
                                 <span className="text-[11px] text-[#94A3B8]">
-                                  Sin comprobante adjunto
+                                  {t("Sin comprobante adjunto", "No receipt attached")}
                                 </span>
                               ) : (
                                 <span className="text-[11px] text-[#94A3B8]">—</span>
@@ -775,7 +888,7 @@ function FacturasContent() {
             <div className="px-5 py-4 border-b border-[#E5EAEF] flex items-center justify-between bg-[#F8FAFC]">
               <div>
                 <h3 className="text-sm font-bold text-[#2A3547]">
-                  Pagos de Factura
+                  {t("Pagos de Factura", "Invoice Payments")}
                 </h3>
                 <p className="text-xs font-mono text-[#5D87FF]">
                   {selectedInvoiceForPayments.reference} ·{" "}
@@ -794,11 +907,14 @@ function FacturasContent() {
             <div className="p-5 max-h-[70vh] overflow-y-auto space-y-3">
               {loadingInvoicePayments ? (
                 <div className="py-8 text-center text-xs text-[#7C8FAC]">
-                  Consultando pagos...
+                  {t("Consultando pagos...", "Loading payments...")}
                 </div>
               ) : invoicePayments.length === 0 ? (
                 <div className="py-8 text-center text-xs text-[#7C8FAC]">
-                  Esta factura no tiene pagos reportados ni aprobados aún.
+                  {t(
+                    "Esta factura no tiene pagos reportados ni aprobados aún.",
+                    "This invoice has no reported or approved payments yet."
+                  )}
                 </div>
               ) : (
                 invoicePayments.map((pay) => {
@@ -812,24 +928,25 @@ function FacturasContent() {
                         <div className="flex items-center space-x-2">
                           <span className="font-bold text-xs text-[#2A3547]">
                             {pay.method === "card"
-                              ? "Pago con Tarjeta"
-                              : "Transferencia Bancaria"}
+                              ? t("Pago con Tarjeta", "Card Payment")
+                              : t("Transferencia Bancaria", "Bank Transfer")}
                           </span>
                           <span
                             className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold border ${pMeta.badgeClass}`}
                           >
-                            {pMeta.label}
+                            {isEn ? pMeta.labelEn : pMeta.label}
                           </span>
                         </div>
                         <p className="text-[11px] text-[#7C8FAC]">
-                          Fecha: {formatEpochDateTime(pay.reportedAtMs)}
+                          {t("Fecha:", "Date:")}{" "}
+                          {formatEpochDateTime(pay.reportedAtMs, isEn)}
                           {pay.declaredReference
-                            ? ` · Ref: ${pay.declaredReference}`
+                            ? ` · ${t("Ref:", "Ref:")} ${pay.declaredReference}`
                             : ""}
                         </p>
                         {pay.decisionReason && (
                           <p className="text-[11px] text-[#C62828] font-semibold">
-                            Motivo rechazo: {pay.decisionReason}
+                            {t("Motivo rechazo:", "Rejection reason:")} {pay.decisionReason}
                           </p>
                         )}
                       </div>
@@ -849,7 +966,7 @@ function FacturasContent() {
                             className="px-2.5 py-1 text-[11px] font-semibold border border-[#DFE5EF] rounded text-[#5D87FF] hover:bg-[#ECF2FF] inline-flex items-center space-x-1"
                           >
                             <ExternalLink className="w-3 h-3" />
-                            <span>Comprobante</span>
+                            <span>{t("Comprobante", "Receipt")}</span>
                           </a>
                         )}
                       </div>
@@ -888,11 +1005,12 @@ function FacturasContent() {
 }
 
 export default function FacturasPortalPage() {
+  const { t } = useLanguage();
   return (
     <Suspense
       fallback={
         <div className="min-h-screen flex items-center justify-center bg-[#F2F6FA] text-sm text-[#5A6A85]">
-          Cargando Facturación...
+          {t("Cargando Facturación...", "Loading Billing...")}
         </div>
       }
     >

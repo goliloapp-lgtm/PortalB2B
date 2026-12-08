@@ -6,6 +6,7 @@ import {
   loadGoogleMapsScript,
   RoutePointCoord,
 } from "@/lib/googleMaps";
+import { useLanguage } from "@/context/LanguageContext";
 import { MapPin, Navigation, Clock, ShieldCheck, Loader2 } from "lucide-react";
 
 interface Props {
@@ -35,6 +36,7 @@ export default function GoogleRouteMap({
   height = "320px",
   className = "",
 }: Props) {
+  const { t } = useLanguage();
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
   const directionsRendererRef = useRef<google.maps.DirectionsRenderer | null>(null);
@@ -205,7 +207,9 @@ export default function GoogleRouteMap({
         <div className="absolute top-3 left-3 z-10 bg-white/95 backdrop-blur-sm px-3 py-1.5 rounded-[6px] border border-[#DFE5EF] shadow-sm flex items-center space-x-2 text-xs font-semibold text-[#5A6A85]">
           <Loader2 className="w-3.5 h-3.5 text-[#5D87FF] animate-spin" />
           <span>
-            {loadingMap ? "Cargando Google Maps..." : "Calculando ruta vial en SV..."}
+            {loadingMap
+              ? t("Cargando Google Maps...", "Loading Google Maps...")
+              : t("Calculando ruta vial en SV...", "Calculating driving route in SV...")}
           </span>
         </div>
       )}
@@ -219,10 +223,10 @@ export default function GoogleRouteMap({
             </div>
             <div>
               <span className="text-[10px] uppercase font-bold text-[#7C8FAC] block leading-tight">
-                Distancia Vial SV
+                {t("Distancia Vial SV", "Road Distance SV")}
               </span>
               <span className="text-sm font-extrabold text-[#2A3547]">
-                {liveDistanceKm} km {roundTrip && "(Ida y Vuelta)"}
+                {liveDistanceKm} km {roundTrip && t("(Ida y Vuelta)", "(Round Trip)")}
               </span>
             </div>
           </div>
@@ -235,7 +239,7 @@ export default function GoogleRouteMap({
             </div>
             <div>
               <span className="text-[10px] uppercase font-bold text-[#7C8FAC] block leading-tight">
-                Tiempo Estimado
+                {t("Tiempo Estimado", "Estimated Time")}
               </span>
               <span className="text-sm font-extrabold text-[#2A3547]">
                 ~{liveDurationMin} min
@@ -247,7 +251,7 @@ export default function GoogleRouteMap({
 
           <div className="hidden sm:flex items-center space-x-1.5 text-[11px] text-[#13DEB9] font-semibold">
             <ShieldCheck className="w-4 h-4" />
-            <span>Google Maps API Conectada</span>
+            <span>{t("Google Maps API Conectada", "Google Maps API Connected")}</span>
           </div>
         </div>
       )}

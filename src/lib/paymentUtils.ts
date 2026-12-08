@@ -19,18 +19,18 @@ export function formatInvoiceMoney(
 /**
  * Formatea un epoch en milisegundos a fecha corta legible (El Salvador).
  */
-export function formatEpochDate(ms?: number | null): string {
+export function formatEpochDate(ms?: number | null, isEn = false): string {
   if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0) return "—";
-  return new Intl.DateTimeFormat("es-SV", {
+  return new Intl.DateTimeFormat(isEn ? "en-US" : "es-SV", {
     day: "2-digit",
     month: "short",
     year: "numeric",
   }).format(new Date(ms));
 }
 
-export function formatEpochDateTime(ms?: number | null): string {
+export function formatEpochDateTime(ms?: number | null, isEn = false): string {
   if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0) return "—";
-  return new Intl.DateTimeFormat("es-SV", {
+  return new Intl.DateTimeFormat(isEn ? "en-US" : "es-SV", {
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -71,44 +71,52 @@ export function isUsableReceiptUrl(url?: string | null): boolean {
 
 export const INVOICE_STATUS_META: Record<
   B2BInvoicePaymentStatus,
-  { label: string; badgeClass: string }
+  { label: string; labelEn: string; badgeClass: string }
 > = {
   pending: {
     label: "Pendiente",
+    labelEn: "Pending",
     badgeClass: "bg-[#FEF5E5] text-[#D97706] border-[#FDE68A]",
   },
   overdue: {
     label: "Vencida",
+    labelEn: "Overdue",
     badgeClass: "bg-[#FDEDE8] text-[#C62828] border-[#FECDCA]",
   },
   partially_paid: {
     label: "Pago parcial",
+    labelEn: "Partially paid",
     badgeClass: "bg-[#ECF2FF] text-[#4570EA] border-[#D8E5FF]",
   },
   paid: {
     label: "Pagada",
+    labelEn: "Paid",
     badgeClass: "bg-[#E6FFFA] text-[#0D9488] border-[#A7F3D0]",
   },
   anulled: {
     label: "Anulada",
+    labelEn: "Voided",
     badgeClass: "bg-[#F1F5F9] text-[#64748B] border-[#CBD5E1]",
   },
 };
 
 export const PAYMENT_STATUS_META: Record<
   "pending_verification" | "approved" | "rejected",
-  { label: string; badgeClass: string }
+  { label: string; labelEn: string; badgeClass: string }
 > = {
   pending_verification: {
     label: "En revisión",
+    labelEn: "Under review",
     badgeClass: "bg-[#FEF5E5] text-[#D97706] border-[#FDE68A]",
   },
   approved: {
     label: "Aprobado",
+    labelEn: "Approved",
     badgeClass: "bg-[#E6FFFA] text-[#0D9488] border-[#A7F3D0]",
   },
   rejected: {
     label: "Rechazado",
+    labelEn: "Rejected",
     badgeClass: "bg-[#FDEDE8] text-[#C62828] border-[#FECDCA]",
   },
 };

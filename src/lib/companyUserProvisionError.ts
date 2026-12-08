@@ -50,7 +50,8 @@ function readText(value: unknown, key: string): string {
  * @return {CompanyUserProvisionFailure | undefined} El texto fijo, o `undefined`.
  */
 export function describeCompanyUserProvisionFailure(
-  error: unknown
+  error: unknown,
+  isEn = false
 ): CompanyUserProvisionFailure | undefined {
   const code = readText(error, "code").toLowerCase();
   // `message` y `details` son las dos mitades donde puede viajar el código del paso:
@@ -62,15 +63,25 @@ export function describeCompanyUserProvisionFailure(
   if (code.includes("internal")) {
     if (stepCode !== undefined) {
       return {
-        message: `El alta falló en el paso ${stepCode} de 5. Cita ese código a soporte.`,
+        message: isEn
+          ? `Provisioning failed at step ${stepCode} of 5. Share this code with support.`
+          : `El alta falló en el paso ${stepCode} de 5. Cita ese código a soporte.`,
         stepCode,
       };
     }
-    return { message: "El alta falló antes de empezar." };
+    return {
+      message: isEn
+        ? "Provisioning failed before starting."
+        : "El alta falló antes de empezar.",
+    };
   }
 
   if (code.includes("already-exists")) {
-    return { message: "Ese correo ya tiene una cuenta." };
+    return {
+      message: isEn
+        ? "This email already has an account."
+        : "Ese correo ya tiene una cuenta.",
+    };
   }
 
   if (code.includes("failed-precondition")) {
@@ -80,29 +91,43 @@ export function describeCompanyUserProvisionFailure(
     // no es mostrarlo: si la palabra no aparece, va el texto genérico.
     return raw.toLowerCase().includes("conductor")
       ? {
-          message:
-            "Ese correo pertenece a una cuenta de conductor, y un conductor no es usuario de empresa.",
+          message: isEn
+            ? "This email belongs to a driver account, and a driver cannot be a company portal user."
+            : "Ese correo pertenece a una cuenta de conductor, y un conductor no es usuario de empresa.",
         }
       : {
-          message:
-            "La empresa no tiene completa la configuración del correo de bienvenida.",
+          message: isEn
+            ? "The company does not have complete welcome email configuration."
+            : "La empresa no tiene completa la configuración del correo de bienvenida.",
         };
   }
 
   if (code.includes("invalid-argument")) {
-    return { message: "Revisa los datos de la invitación." };
+    return {
+      message: isEn
+        ? "Please review the invitation details."
+        : "Revisa los datos de la invitación.",
+    };
   }
 
   if (code.includes("permission-denied")) {
-    return { message: "Tu rol no puede dar de alta usuarios de esta empresa." };
+    return {
+      message: isEn
+        ? "Your role cannot provision users for this company."
+        : "Tu rol no puede dar de alta usuarios de esta empresa.",
+    };
   }
 
   if (code.includes("not-found")) {
-    return { message: "No encontramos la empresa." };
+    return {
+      message: isEn ? "We could not find the company." : "No encontramos la empresa.",
+    };
   }
 
   if (code.includes("unauthenticated")) {
-    return { message: "Tu sesión expiró." };
+    return {
+      message: isEn ? "Your session expired." : "Tu sesión expiró.",
+    };
   }
 
   return undefined;

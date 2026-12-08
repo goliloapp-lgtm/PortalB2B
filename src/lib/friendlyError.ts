@@ -14,7 +14,7 @@
  * @param {string} combined El texto del servidor en minúsculas.
  * @return {string | undefined} La frase, o `undefined` si no es esta negativa.
  */
-function readCeilingRefusal(combined: string): string | undefined {
+function readCeilingRefusal(combined: string, isEn = false): string | undefined {
   if (!combined.includes("would be occupied against it")) return undefined;
 
   const number = "([0-9]+(?:\\.[0-9]+)?)";
@@ -28,12 +28,21 @@ function readCeilingRefusal(combined: string): string | undefined {
   const realised = pick("%s is realised") ?? 0;
   const reserved = pick("%s is reserved") ?? 0;
   const money = (value: number): string => `$${value.toFixed(2)}`;
-  const head =
-    "No se puede registrar esta reserva: supera el techo de consumo del centro de costo";
+  const head = isEn
+    ? "This booking cannot be created: it exceeds the cost center's spending cap"
+    : "No se puede registrar esta reserva: supera el techo de consumo del centro de costo";
 
   if (needs === undefined || ceiling === undefined) return `${head}.`;
 
   const available = ceiling - realised - reserved;
+  if (isEn) {
+    return (
+      `${head}. Cap ${money(ceiling)}, spent ${money(realised)}, ` +
+      `reserved ${money(reserved)} — available ${money(available)} — and this ` +
+      `booking requires ${money(needs)}. Ask the platform admin to raise the cap, ` +
+      "wait for an active reservation to be released, or choose a lower-cost service."
+    );
+  }
   return (
     `${head}. Techo ${money(ceiling)}, consumido ${money(realised)}, ` +
     `retenido ${money(reserved)} — disponibles ${money(available)} — y esta ` +
@@ -54,7 +63,7 @@ function readCeilingRefusal(combined: string): string | undefined {
  * @param {string} combined El texto del servidor en minúsculas.
  * @return {string | undefined} La frase, o `undefined` si no es esta negativa.
  */
-function readPassengerCoverageRefusal(combined: string): string | undefined {
+function readPassengerCoverageRefusal(combined: string, isEn = false): string | undefined {
   if (!combined.includes("do not fit in any vehicle with fleet")) {
     return undefined;
   }
@@ -62,6 +71,23 @@ function readPassengerCoverageRefusal(combined: string): string | undefined {
   const count = /([0-9]+) passengers? do not fit/.exec(combined);
   const capacity = /the largest carries ([0-9]+)/.exec(combined);
   const fleet = /categories with fleet: ([^.]+)\./.exec(combined);
+
+  if (isEn) {
+    const head =
+      count === null
+        ? "No fleet category covers this number of passengers"
+        : `No fleet category accommodates ${count[1]} passengers`;
+    const capacityText =
+      capacity === null ? "" : `: the largest vehicle carries ${capacity[1]}`;
+    const fleetText =
+      fleet === null ? "" : `. Fleet categories: ${fleet[1].trim()}`;
+
+    return (
+      `${head}${capacityText}${fleetText}. Split the request into multiple rides ` +
+      "with fewer passengers or contact us via WhatsApp or phone and we will gladly " +
+      "coordinate your transfer."
+    );
+  }
 
   const head =
     count === null
@@ -79,11 +105,33 @@ function readPassengerCoverageRefusal(combined: string): string | undefined {
   );
 }
 
+function resolvePortalIsEn(explicit?: boolean): boolean {
+  if (typeof explicit === "boolean") return explicit;
+  try {
+    if (typeof window !== "undefined") {
+      return window.localStorage?.getItem("lilo_portal_b2b_lang") === "en";
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return false;
+}
+
 export function formatFriendlyError(
   err: unknown,
-  fallbackMessage = "No pudimos completar tu solicitud en este momento. Por favor intenta nuevamente."
+  fallbackMessage?: string,
+  explicitIsEn?: boolean
 ): string {
-  if (!err) return fallbackMessage;
+  const isEn = resolvePortalIsEn(explicitIsEn);
+  const t = (es: string, en: string) => (isEn ? en : es);
+  const resolvedFallback =
+    fallbackMessage ||
+    t(
+      "No pudimos completar tu solicitud en este momento. Por favor intenta nuevamente.",
+      "We could not complete your request right now. Please try again."
+    );
+
+  if (!err) return resolvedFallback;
 
   const rawMessage =
     typeof err === "string"
@@ -93,11 +141,6 @@ export function formatFriendlyError(
       : "";
   const rawCode =
     typeof (err as any)?.code === "string" ? (err as any).code : "";
-  // EL DETALLE DEL SERVIDOR TAMBIÉN CUENTA. Las negativas de negocio —techo de
-  // consumo, techo del centro de costo, anticipación— viajan en
-  // `err.details.message`, y hasta ahora este traductor no lo leía: ninguna regla
-  // podía reconocerlas y el empleado recibía el genérico «no pudimos completar tu
-  // solicitud» sin saber qué pasaba.
   const serverDetail =
     typeof (err as any)?.details === "string"
       ? (err as any).details
@@ -116,7 +159,10 @@ export function formatFriendlyError(
       combined.includes("mark") ||
       combined.includes("card"))
   ) {
-    return "El proveedor pudo haber confirmado el cobro, pero no pudimos marcar la factura en el sistema. Por seguridad NO reintentes el cobro; contacta a soporte de Lilo con la referencia de tu factura.";
+    return t(
+      "El proveedor pudo haber confirmado el cobro, pero no pudimos marcar la factura en el sistema. Por seguridad NO reintentes el cobro; contacta a soporte de Lilo con la referencia de tu factura.",
+      "The provider may have confirmed the charge, but we could not mark the invoice in the system. For safety, DO NOT retry the charge; contact Lilo support with your invoice reference."
+    );
   }
 
   if (
@@ -125,21 +171,30 @@ export function formatFriendlyError(
     combined.includes("desafío se está resolviendo") ||
     combined.includes("challenge is already being resolved")
   ) {
-    return "Ya hay una operación en curso para esta factura. Espera unos segundos e intenta nuevamente.";
+    return t(
+      "Ya hay una operación en curso para esta factura. Espera unos segundos e intenta nuevamente.",
+      "There is already an operation in progress for this invoice. Wait a few seconds and try again."
+    );
   }
 
   if (
     combined.includes("expired") &&
     (combined.includes("attempt") || combined.includes("3ds") || combined.includes("intento"))
   ) {
-    return "El intento de verificación 3DS venció (vigencia de 15 minutos). Inicia un nuevo pago desde el formulario.";
+    return t(
+      "El intento de verificación 3DS venció (vigencia de 15 minutos). Inicia un nuevo pago desde el formulario.",
+      "The 3DS verification attempt expired (15-minute validity). Start a new payment from the form."
+    );
   }
 
   if (
     (combined.includes("already used") || combined.includes("ya se usó") || combined.includes("no se puede repetir")) &&
     (combined.includes("attempt") || combined.includes("intento") || combined.includes("desafío"))
   ) {
-    return "Este intento de verificación 3DS ya fue utilizado. Antes de iniciar un nuevo pago, verifica el estado en el historial de la factura.";
+    return t(
+      "Este intento de verificación 3DS ya fue utilizado. Antes de iniciar un nuevo pago, verifica el estado en el historial de la factura.",
+      "This 3DS verification attempt has already been used. Before starting a new payment, check the status in the invoice history."
+    );
   }
 
   // 1. Anticipación mínima de reserva (minimumBookingLeadMinutes)
@@ -153,9 +208,16 @@ export function formatFriendlyError(
     const hours = Math.round((reqMinutes / 60) * 10) / 10;
     const timeLabel =
       reqMinutes >= 60 && reqMinutes % 60 === 0
-        ? `${hours} ${hours === 1 ? "hora" : "horas"}`
+        ? isEn
+          ? `${hours} ${hours === 1 ? "hour" : "hours"}`
+          : `${hours} ${hours === 1 ? "hora" : "horas"}`
+        : isEn
+        ? `${reqMinutes} minutes`
         : `${reqMinutes} minutos`;
-    return `La hora de salida seleccionada es muy próxima. Por política de tu empresa, las reservas deben programarse con al menos ${timeLabel} de anticipación. Por favor elige una hora más tarde.`;
+    return t(
+      `La hora de salida seleccionada es muy próxima. Por política de tu empresa, las reservas deben programarse con al menos ${timeLabel} de anticipación. Por favor elige una hora más tarde.`,
+      `The selected departure time is too soon. Under your company policy, bookings must be scheduled at least ${timeLabel} in advance. Please choose a later time.`
+    );
   }
 
   // 2. Viajes inmediatos deshabilitados (allowsImmediateTrips)
@@ -164,55 +226,50 @@ export function formatFriendlyError(
     combined.includes("immediate trip") ||
     combined.includes("inmediatos inhabilitados")
   ) {
-    return "Por el momento tu empresa tiene habilitadas únicamente las reservas programadas. Por favor selecciona una fecha y hora de salida.";
+    return t(
+      "Por el momento tu empresa tiene habilitadas únicamente las reservas programadas. Por favor selecciona una fecha y hora de salida.",
+      "For now, your company only has scheduled bookings enabled. Please select a departure date and time."
+    );
   }
 
-  // 0. Techo de consumo (P4): la reserva no entra. Va primero porque es la única
-  // negativa que trae los cuatro números que el empleado necesita para decidir.
-  const ceilingRefusal = readCeilingRefusal(combined);
+  // 0. Techo de consumo (P4)
+  const ceilingRefusal = readCeilingRefusal(combined, isEn);
   if (ceilingRefusal !== undefined) return ceilingRefusal;
 
   // 3. Presupuesto / Techo del centro de costo agotado
-  // Sólo las frases con las que el backend NOMBRA el techo. Antes entraba cualquier
-  // mensaje que dijera «budget» o «presupuesto», y el rechazo de `updateCompany`
-  // termina con «the balance to the budget ledger»: cualquier invalid-argument se
-  // mostraba como techo agotado y la causa real se perdía.
   if (
     combined.includes("resource-exhausted") ||
     combined.includes("budgetlimit") ||
     combined.includes("raise the ceiling") ||
     combined.includes("techo de consumo")
   ) {
-    return "El departamento o centro de costo seleccionado ha alcanzado su presupuesto máximo para este periodo. Solicita al administrador de tu empresa ampliar el límite.";
+    return t(
+      "El departamento o centro de costo seleccionado ha alcanzado su presupuesto máximo para este periodo. Solicita al administrador de tu empresa ampliar el límite.",
+      "The selected department or cost center has reached its maximum budget for this period. Ask your company administrator to increase the limit."
+    );
   }
 
-  // La categoría elegida ya no pertenece al conjunto asignable: el alta la valida
-  // contra el mismo conjunto que publica `listScheduledTripCategories`. Va ANTES de
-  // los buckets genéricos, que sí la tragarían: el rechazo nombra `categoryId` (y el
-  // bucket de categoría respondería «no pudimos calcular la tarifa») y viaja con
-  // `invalid-argument`, que el cierre técnico convertía en el texto de reserva.
   if (
     combined.includes("which is not one of the categories") ||
     combined.includes("must be a non-empty category id")
   ) {
-    return "La categoría elegida ya no está disponible; elegí otra.";
+    return t(
+      "La categoría elegida ya no está disponible; elegí otra.",
+      "The selected category is no longer available; please choose another."
+    );
   }
 
-  // Ninguna categoría con flota cubre la cantidad de pasajeros. Va ANTES del
-  // bucket de capacidad, que responde «más de 12» a cualquier mensaje que nombre
-  // `passengerCount`: el máximo real lo dice el servidor, no esta pantalla.
-  const coverageRefusal = readPassengerCoverageRefusal(combined);
+  const coverageRefusal = readPassengerCoverageRefusal(combined, isEn);
   if (coverageRefusal !== undefined) return coverageRefusal;
 
-  // El país no tiene flota que atienda la reserva. La carga de categorías —y el
-  // alta— lo dicen sin que exista un vehículo elegido: el bucket de
-  // conductor/vehículo ve «vehicle» + «failed-precondition» y contestaría que la
-  // unidad elegida no está disponible, cuando no se eligió ninguna.
   if (
     combined.includes("no active vehicle in any category offered to companies") ||
     combined.includes("has no active vehicles in country")
   ) {
-    return "Todavía no hay vehículos disponibles para reservas en tu país. Contáctanos por WhatsApp o teléfono y con gusto coordinamos tu traslado.";
+    return t(
+      "Todavía no hay vehículos disponibles para reservas en tu país. Contáctanos por WhatsApp o teléfono y con gusto coordinamos tu traslado.",
+      "There are no vehicles available for bookings in your country yet. Contact us via WhatsApp or phone and we will gladly coordinate your ride."
+    );
   }
 
   // 4. Capacidad máxima de pasajeros (> 12)
@@ -221,7 +278,10 @@ export function formatFriendlyError(
     combined.includes("12 passengers") ||
     combined.includes("passengercount")
   ) {
-    return "Para viajes de más de 12 pasajeros, por favor contáctanos directamente por WhatsApp o teléfono y con gusto coordinaremos tu traslado.";
+    return t(
+      "Para viajes de más de 12 pasajeros, por favor contáctanos directamente por WhatsApp o teléfono y con gusto coordinaremos tu traslado.",
+      "For trips with more than 12 passengers, please contact us directly via WhatsApp or phone and we will gladly coordinate your transfer."
+    );
   }
 
   // 5. Centro de costo requerido o inválido
@@ -230,12 +290,18 @@ export function formatFriendlyError(
     combined.includes("costcenter") ||
     combined.includes("cost centre")
   ) {
-    return "Por favor selecciona un departamento o centro de costo válido para continuar.";
+    return t(
+      "Por favor selecciona un departamento o centro de costo válido para continuar.",
+      "Please select a valid department or cost center to continue."
+    );
   }
 
   // 6. Viajero corporativo requerido o inactivo
   if (combined.includes("traveller")) {
-    return "Por favor selecciona un pasajero corporativo activo o regístralo antes de solicitar el traslado.";
+    return t(
+      "Por favor selecciona un pasajero corporativo activo o regístralo antes de solicitar el traslado.",
+      "Please select an active corporate passenger or register one before requesting a ride."
+    );
   }
 
   // 7. Categoría vehicular o tarifa
@@ -244,12 +310,13 @@ export function formatFriendlyError(
     combined.includes("vehicle category") ||
     combined.includes("farerate")
   ) {
-    return "No pudimos calcular la tarifa para la categoría de vehículo seleccionada. Por favor intenta nuevamente.";
+    return t(
+      "No pudimos calcular la tarifa para la categoría de vehículo seleccionada. Por favor intenta nuevamente.",
+      "We could not calculate the fare for the selected vehicle category. Please try again."
+    );
   }
 
   // 8. Cancelación no permitida por estado del viaje
-  // Sólo las frases con las que el backend NIEGA la cancelación. Antes bastaba un
-  // mensaje que dijera «cancel» y trajera el código del error.
   if (
     combined.includes("cannot be cancelled") ||
     combined.includes("cannot be canceled") ||
@@ -258,7 +325,10 @@ export function formatFriendlyError(
     combined.includes("is cancelled by the trip path") ||
     combined.includes("nothing left to cancel")
   ) {
-    return "No es posible cancelar este traslado porque ya se encuentra en curso o ya fue finalizado.";
+    return t(
+      "No es posible cancelar este traslado porque ya se encuentra en curso o ya fue finalizado.",
+      "It is not possible to cancel this trip because it is already in progress or has already been completed."
+    );
   }
 
   // 9. Conductor o vehículo no disponible
@@ -273,7 +343,10 @@ export function formatFriendlyError(
       combined.includes("eligible") ||
       combined.includes("failed-precondition")
     ) {
-      return "El conductor o vehículo seleccionado no está disponible en este momento. Por favor elige otra unidad.";
+      return t(
+        "El conductor o vehículo seleccionado no está disponible en este momento. Por favor elige otra unidad.",
+        "The selected driver or vehicle is currently unavailable. Please choose another unit."
+      );
     }
   }
 
@@ -284,26 +357,41 @@ export function formatFriendlyError(
     combined.includes("auth/user-not-found") ||
     combined.includes("credenciales incorrectas")
   ) {
-    return "El correo electrónico o la contraseña no son correctos. Por favor verifica tus datos e intenta de nuevo.";
+    return t(
+      "El correo electrónico o la contraseña no son correctos. Por favor verifica tus datos e intenta de nuevo.",
+      "The email or password is incorrect. Please check your credentials and try again."
+    );
   }
 
   if (combined.includes("auth/invalid-email")) {
-    return "El formato del correo electrónico no es válido. Por favor revísalo.";
+    return t(
+      "El formato del correo electrónico no es válido. Por favor revísalo.",
+      "The email format is invalid. Please check it."
+    );
   }
 
   if (combined.includes("auth/too-many-requests")) {
-    return "Has realizado demasiados intentos seguidos. Por seguridad, espera unos minutos antes de volver a intentarlo.";
+    return t(
+      "Has realizado demasiados intentos seguidos. Por seguridad, espera unos minutos antes de volver a intentarlo.",
+      "You have made too many consecutive attempts. For security, please wait a few minutes before trying again."
+    );
   }
 
   if (
     combined.includes("auth/email-already-in-use") ||
     (combined.includes("already-exists") && combined.includes("email"))
   ) {
-    return "Este correo electrónico ya está registrado en la plataforma.";
+    return t(
+      "Este correo electrónico ya está registrado en la plataforma.",
+      "This email address is already registered on the platform."
+    );
   }
 
   if (combined.includes("auth/weak-password")) {
-    return "La contraseña elegida es muy corta. Debe tener al menos 8 caracteres.";
+    return t(
+      "La contraseña elegida es muy corta. Debe tener al menos 8 caracteres.",
+      "The chosen password is too short. It must be at least 8 characters long."
+    );
   }
 
   if (
@@ -312,7 +400,10 @@ export function formatFriendlyError(
     combined.includes("invalid-action-code") ||
     combined.includes("reset code")
   ) {
-    return "El código o enlace de seguridad ya venció o fue utilizado. Por favor solicita uno nuevo.";
+    return t(
+      "El código o enlace de seguridad ya venció o fue utilizado. Por favor solicita uno nuevo.",
+      "The security code or link has expired or has already been used. Please request a new one."
+    );
   }
 
   if (
@@ -320,7 +411,10 @@ export function formatFriendlyError(
     combined.includes("auth/requires-recent-login") ||
     combined.includes("authenticated caller")
   ) {
-    return "Tu sesión ha expirado por seguridad. Por favor vuelve a iniciar sesión.";
+    return t(
+      "Tu sesión ha expirado por seguridad. Por favor vuelve a iniciar sesión.",
+      "Your session has expired for security. Please sign in again."
+    );
   }
 
   // 11. Permisos
@@ -328,7 +422,10 @@ export function formatFriendlyError(
     combined.includes("company_admin") ||
     combined.includes("only company_admin")
   ) {
-    return "Esta sección financiera es exclusiva para usuarios con rol Administrador de Empresa (company_admin).";
+    return t(
+      "Esta sección financiera es exclusiva para usuarios con rol Administrador de Empresa (company_admin).",
+      "This financial section is exclusively for users with the Company Admin (company_admin) role."
+    );
   }
 
   if (
@@ -336,10 +433,13 @@ export function formatFriendlyError(
     combined.includes("insufficient permissions") ||
     combined.includes("[403]")
   ) {
-    return "No tienes permisos suficientes para realizar esta acción con tu perfil actual.";
+    return t(
+      "No tienes permisos suficientes para realizar esta acción con tu perfil actual.",
+      "You do not have sufficient permissions to perform this action with your current role."
+    );
   }
 
-  // 11b. Rechazos explícitos de negocio/validación del circuito de pagos que nombran el motivo real
+  // 11b. Rechazos explícitos de negocio/validación del circuito de pagos
   if (
     (rawCode.toLowerCase().includes("failed-precondition") ||
       rawCode.toLowerCase().includes("invalid-argument")) &&
@@ -355,7 +455,7 @@ export function formatFriendlyError(
       combined.includes("balance") ||
       combined.includes("proofurl"))
   ) {
-    return serverDetail || rawMessage || fallbackMessage;
+    return serverDetail || rawMessage || resolvedFallback;
   }
 
   // 12. Registro no encontrado
@@ -365,7 +465,10 @@ export function formatFriendlyError(
     combined.includes("disappeared") ||
     combined.includes("[404]")
   ) {
-    return "No encontramos el registro solicitado o fue actualizado recientemente. Refresca la pantalla e intenta de nuevo.";
+    return t(
+      "No encontramos el registro solicitado o fue actualizado recientemente. Refresca la pantalla e intenta de nuevo.",
+      "We could not find the requested record or it was recently updated. Refresh the screen and try again."
+    );
   }
 
   // 13. Red / Conexión
@@ -376,7 +479,10 @@ export function formatFriendlyError(
     combined.includes("deadline-exceeded") ||
     combined.includes("unavailable")
   ) {
-    return "Hay un problema temporal con tu conexión a internet. Verifica tu red e intenta nuevamente en unos segundos.";
+    return t(
+      "Hay un problema temporal con tu conexión a internet. Verifica tu red e intenta nuevamente en unos segundos.",
+      "There is a temporary issue with your internet connection. Check your network and try again in a few seconds."
+    );
   }
 
   // 14. Limpiar mensajes que ya están en español pero contienen códigos técnicos (ej. CF-84, [400], etc.)
@@ -392,9 +498,9 @@ export function formatFriendlyError(
       combined
     );
 
-  if (!looksTechnicalOrEnglish && cleanedSpanish.length > 4) {
+  if (!isEn && !looksTechnicalOrEnglish && cleanedSpanish.length > 4) {
     return cleanedSpanish;
   }
 
-  return fallbackMessage;
+  return resolvedFallback;
 }

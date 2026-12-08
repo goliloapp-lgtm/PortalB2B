@@ -6,6 +6,7 @@ import {
   loadGoogleMapsScript,
   RoutePointCoord,
 } from "@/lib/googleMaps";
+import { useLanguage } from "@/context/LanguageContext";
 import { Navigation, Car, MapPin, Loader2, Compass } from "lucide-react";
 
 interface Props {
@@ -35,6 +36,7 @@ export default function GoogleTripTrackingMap({
   height = "260px",
   className = "",
 }: Props) {
+  const { t } = useLanguage();
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
   const directionsRendererRef = useRef<google.maps.DirectionsRenderer | null>(null);
@@ -134,7 +136,9 @@ export default function GoogleTripTrackingMap({
         driverMarkerRef.current = new g.maps.Marker({
           position: pos,
           map: mapRef.current,
-          title: driverName ? `Conductor: ${driverName}` : "Conductor Lilo",
+          title: driverName
+            ? t(`Conductor: ${driverName}`, `Driver: ${driverName}`)
+            : t("Conductor Lilo", "Lilo Driver"),
           icon: {
             path: g.maps.SymbolPath.FORWARD_CLOSED_ARROW,
             scale: 6,
@@ -183,7 +187,7 @@ export default function GoogleTripTrackingMap({
             <span className="relative inline-flex rounded-full h-2 w-2 bg-[#0D9488]"></span>
           </span>
           <span>
-            {driverName || "Conductor"} · {vehiclePlate || "En ruta"}
+            {driverName || t("Conductor", "Driver")} · {vehiclePlate || t("En ruta", "En route")}
             {driverLocation.speed !== undefined && ` (${driverLocation.speed} km/h)`}
           </span>
         </div>

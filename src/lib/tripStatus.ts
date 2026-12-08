@@ -33,6 +33,7 @@ export const TERMINAL_STATUSES: readonly ScheduledTripStatus[] = [
 export interface LifecycleStep {
   status: ScheduledTripStatus;
   label: string;
+  labelEn: string;
 }
 
 /**
@@ -45,11 +46,11 @@ export interface LifecycleStep {
  * hacia adelante: la escalera no los marca como alcanzados.
  */
 export const LIFECYCLE_STEPS: readonly LifecycleStep[] = [
-  { status: "available", label: "Reserva creada (en el pool)" },
-  { status: "offered", label: "Ofrecida a un conductor" },
-  { status: "driver_assigned", label: "Conductor asignado" },
-  { status: "dispatched", label: "Despachada (en viaje)" },
-  { status: "completed", label: "Completada" },
+  { status: "available", label: "Reserva creada (en el pool)", labelEn: "Reservation created (in pool)" },
+  { status: "offered", label: "Ofrecida a un conductor", labelEn: "Offered to a driver" },
+  { status: "driver_assigned", label: "Conductor asignado", labelEn: "Driver assigned" },
+  { status: "dispatched", label: "Despachada (en viaje)", labelEn: "Dispatched (in progress)" },
+  { status: "completed", label: "Completada", labelEn: "Completed" },
 ];
 
 /**

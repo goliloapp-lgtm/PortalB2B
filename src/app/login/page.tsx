@@ -10,6 +10,7 @@ import {
   verifyPasswordResetCodeAndUpdatePasswordCallable,
 } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { formatFriendlyError } from "@/lib/friendlyError";
 import {
   Lock,
@@ -25,6 +26,7 @@ import toast from "react-hot-toast";
 export default function LoginPage() {
   const router = useRouter();
   const { signIn } = useAuth();
+  const { isEn, toggleLang, t } = useLanguage();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -42,21 +44,27 @@ export default function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email || !password) {
-      toast.error("Por favor completa todos los campos");
+      toast.error(t("Por favor completa todos los campos", "Please fill in all fields"));
       return;
     }
 
     try {
       setLoading(true);
       await signIn(email, password);
-      toast.success("¡Bienvenido al Portal Corporativo Lilo B2B!");
+      toast.success(
+        t("¡Bienvenido al Portal Corporativo Lilo B2B!", "Welcome to the Lilo B2B Corporate Portal!")
+      );
       router.push("/");
     } catch (err: any) {
       console.error(err);
       toast.error(
         formatFriendlyError(
           err,
-          "No pudimos iniciar sesión. Verifica tu correo electrónico y contraseña."
+          t(
+            "No pudimos iniciar sesión. Verifica tu correo electrónico y contraseña.",
+            "We could not sign you in. Please verify your email and password."
+          ),
+          isEn
         )
       );
     } finally {
@@ -69,7 +77,9 @@ export default function LoginPage() {
     e.preventDefault();
     const targetEmail = resetEmail.trim().toLowerCase();
     if (!targetEmail) {
-      toast.error("Por favor ingresa tu correo electrónico corporativo.");
+      toast.error(
+        t("Por favor ingresa tu correo electrónico corporativo.", "Please enter your corporate email address.")
+      );
       return;
     }
     setResetLoading(true);
@@ -78,7 +88,10 @@ export default function LoginPage() {
         email: targetEmail,
       });
       toast.success(
-        "Te hemos enviado un código de 6 dígitos a tu correo corporativo."
+        t(
+          "Te hemos enviado un código de 6 dígitos a tu correo corporativo.",
+          "We have sent a 6-digit verification code to your corporate email."
+        )
       );
       setForgotMode("verify");
     } catch (err: any) {
@@ -89,14 +102,21 @@ export default function LoginPage() {
       try {
         await sendPasswordResetEmail(auth, targetEmail);
         toast.success(
-          "Te enviamos un enlace a tu correo para restablecer tu contraseña."
+          t(
+            "Te enviamos un enlace a tu correo para restablecer tu contraseña.",
+            "We sent a password reset link to your email."
+          )
         );
         setForgotMode("none");
       } catch (fbErr: any) {
         toast.error(
           formatFriendlyError(
             fbErr || err,
-            "No pudimos enviar el código de recuperación. Verifica tu correo electrónico."
+            t(
+              "No pudimos enviar el código de recuperación. Verifica tu correo electrónico.",
+              "We could not send the recovery code. Please check your email address."
+            ),
+            isEn
           )
         );
       }
@@ -109,15 +129,19 @@ export default function LoginPage() {
     e.preventDefault();
     const targetEmail = resetEmail.trim().toLowerCase();
     if (!resetCode.trim() || resetCode.trim().length < 6) {
-      toast.error("Por favor ingresa el código de verificación de 6 dígitos.");
+      toast.error(
+        t("Por favor ingresa el código de verificación de 6 dígitos.", "Please enter the 6-digit verification code.")
+      );
       return;
     }
     if (newPassword.length < 8) {
-      toast.error("La nueva contraseña debe tener al menos 8 caracteres.");
+      toast.error(
+        t("La nueva contraseña debe tener al menos 8 caracteres.", "The new password must be at least 8 characters long.")
+      );
       return;
     }
     if (newPassword !== confirmNewPassword) {
-      toast.error("Las contraseñas ingresadas no coinciden.");
+      toast.error(t("Las contraseñas ingresadas no coinciden.", "The passwords entered do not match."));
       return;
     }
 
@@ -129,7 +153,10 @@ export default function LoginPage() {
         newPassword,
       });
       toast.success(
-        "¡Tu contraseña ha sido actualizada con éxito! Iniciando sesión..."
+        t(
+          "¡Tu contraseña ha sido actualizada con éxito! Iniciando sesión...",
+          "Your password has been updated successfully! Signing in..."
+        )
       );
       setEmail(targetEmail);
       setPassword(newPassword);
@@ -139,7 +166,11 @@ export default function LoginPage() {
       toast.error(
         formatFriendlyError(
           err,
-          "El código ingresado no es válido o ya venció. Solicita uno nuevo."
+          t(
+            "El código ingresado no es válido o ya venció. Solicita uno nuevo.",
+            "The code entered is invalid or expired. Please request a new one."
+          ),
+          isEn
         )
       );
     } finally {
@@ -150,6 +181,15 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen flex flex-col justify-center items-center bg-[#F2F6FA] p-4 font-sans">
       <div className="w-full max-w-[440px] modern-card p-8 bg-white relative">
+        <button
+          type="button"
+          onClick={toggleLang}
+          className="absolute top-4 right-4 px-2.5 py-1 text-[11px] font-bold border border-[#DFE5EF] rounded-[7px] text-[#2A3547] hover:bg-slate-50 cursor-pointer"
+          title={t("Cambiar idioma a Inglés", "Switch language to Spanish")}
+        >
+          {isEn ? "EN 🇺🇸 / ES" : "ES 🇸🇻 / EN"}
+        </button>
+
         {/* Brand Header */}
         <div className="flex flex-col items-center mb-6 text-center">
           <div className="mb-4">
@@ -163,26 +203,32 @@ export default function LoginPage() {
             />
           </div>
           <h1 className="text-xl font-bold text-[#2A3547]">
-            Portal Corporativo B2B
+            {t("Portal Corporativo B2B", "B2B Corporate Portal")}
           </h1>
           <p className="text-xs text-[#5A6A85] mt-1">
-            Gestión de viajes empresariales · El Salvador
+            {t("Gestión de viajes empresariales · El Salvador", "Corporate ride management · El Salvador")}
           </p>
         </div>
 
-        {/* Vista: Recuperación de Contraseña ("¿Olvidaste tu contraseña?") */}
+        {/* Vista: Recuperación de Contraseña */}
         {forgotMode !== "none" ? (
           <div className="space-y-4">
             <div className="p-3.5 bg-[#ECF2FF] border border-[#DFE5EF] rounded-[7px] text-xs text-[#2A3547]">
               <p className="font-bold text-[#5D87FF] mb-1">
                 {forgotMode === "request"
-                  ? "Recuperar Contraseña Corporativa"
-                  : "Verificar Código y Nueva Contraseña"}
+                  ? t("Recuperar Contraseña Corporativa", "Recover Corporate Password")
+                  : t("Verificar Código y Nueva Contraseña", "Verify Code & New Password")}
               </p>
               <p className="text-[#5A6A85]">
                 {forgotMode === "request"
-                  ? "Ingresa el correo electrónico registrado para tu empresa. Te enviaremos un código de seguridad de 6 dígitos válido por 15 minutos."
-                  : `Ingresa el código de 6 dígitos enviado a ${resetEmail} y define tu nueva contraseña corporativa.`}
+                  ? t(
+                      "Ingresa el correo electrónico registrado para tu empresa. Te enviaremos un código de seguridad de 6 dígitos válido por 15 minutos.",
+                      "Enter the email address registered for your company. We will send you a 6-digit security code valid for 15 minutes."
+                    )
+                  : t(
+                      `Ingresa el código de 6 dígitos enviado a ${resetEmail} y define tu nueva contraseña corporativa.`,
+                      `Enter the 6-digit code sent to ${resetEmail} and set your new corporate password.`
+                    )}
               </p>
             </div>
 
@@ -190,7 +236,7 @@ export default function LoginPage() {
               <form onSubmit={handleRequestResetCode} className="space-y-4">
                 <div>
                   <label className="block text-xs font-semibold text-[#2A3547] mb-1.5">
-                    Correo Electrónico Corporativo
+                    {t("Correo Electrónico Corporativo", "Corporate Email Address")}
                   </label>
                   <div className="relative">
                     <Mail className="w-4 h-4 text-[#7C8FAC] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -199,7 +245,7 @@ export default function LoginPage() {
                       name="email"
                       autoComplete="username"
                       required
-                      placeholder="corporativo@empresa.com"
+                      placeholder={t("corporativo@empresa.com", "corporate@company.com")}
                       value={resetEmail}
                       onChange={(e) => setResetEmail(e.target.value)}
                       className="w-full pl-9 pr-3 py-2.5 modern-input text-sm text-[#2A3547] placeholder-[#7C8FAC]"
@@ -213,10 +259,10 @@ export default function LoginPage() {
                   className="w-full py-2.5 modern-btn-primary flex items-center justify-center space-x-2 text-sm shadow-sm disabled:opacity-50 cursor-pointer"
                 >
                   {resetLoading ? (
-                    <span>Enviando código...</span>
+                    <span>{t("Enviando código...", "Sending code...")}</span>
                   ) : (
                     <>
-                      <span>Enviar Código de Recuperación</span>
+                      <span>{t("Enviar Código de Recuperación", "Send Recovery Code")}</span>
                       <ArrowRight className="w-4 h-4" />
                     </>
                   )}
@@ -229,7 +275,7 @@ export default function LoginPage() {
                     className="text-[#5A6A85] hover:text-[#2A3547] flex items-center space-x-1 font-medium cursor-pointer"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>Volver al inicio de sesión</span>
+                    <span>{t("Volver al inicio de sesión", "Back to sign in")}</span>
                   </button>
                   {resetEmail.trim() && (
                     <button
@@ -237,7 +283,7 @@ export default function LoginPage() {
                       onClick={() => setForgotMode("verify")}
                       className="text-[#5D87FF] hover:underline font-medium cursor-pointer"
                     >
-                      Ya tengo un código
+                      {t("Ya tengo un código", "I already have a code")}
                     </button>
                   )}
                 </div>
@@ -246,7 +292,7 @@ export default function LoginPage() {
               <form onSubmit={handleVerifyResetCode} className="space-y-3.5">
                 <div>
                   <label className="block text-xs font-semibold text-[#2A3547] mb-1">
-                    Código de Verificación (6 dígitos)
+                    {t("Código de Verificación (6 dígitos)", "Verification Code (6 digits)")}
                   </label>
                   <input
                     type="text"
@@ -265,7 +311,7 @@ export default function LoginPage() {
 
                 <div>
                   <label className="block text-xs font-semibold text-[#2A3547] mb-1">
-                    Nueva Contraseña Corporativa (mín. 8 caracteres)
+                    {t("Nueva Contraseña Corporativa (mín. 8 caracteres)", "New Corporate Password (min. 8 characters)")}
                   </label>
                   <div className="relative">
                     <Lock className="w-4 h-4 text-[#7C8FAC] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -275,7 +321,7 @@ export default function LoginPage() {
                       autoComplete="new-password"
                       minLength={8}
                       required
-                      placeholder="Mínimo 8 caracteres"
+                      placeholder={t("Mínimo 8 caracteres", "Minimum 8 characters")}
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       className="w-full pl-9 pr-3 py-2.5 modern-input text-sm text-[#2A3547]"
@@ -285,7 +331,7 @@ export default function LoginPage() {
 
                 <div>
                   <label className="block text-xs font-semibold text-[#2A3547] mb-1">
-                    Confirmar Nueva Contraseña
+                    {t("Confirmar Nueva Contraseña", "Confirm New Password")}
                   </label>
                   <div className="relative">
                     <Lock className="w-4 h-4 text-[#7C8FAC] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -295,7 +341,7 @@ export default function LoginPage() {
                       autoComplete="new-password"
                       minLength={8}
                       required
-                      placeholder="Repite tu nueva contraseña"
+                      placeholder={t("Repite tu nueva contraseña", "Repeat your new password")}
                       value={confirmNewPassword}
                       onChange={(e) => setConfirmNewPassword(e.target.value)}
                       className="w-full pl-9 pr-3 py-2.5 modern-input text-sm text-[#2A3547]"
@@ -309,11 +355,11 @@ export default function LoginPage() {
                   className="w-full py-2.5 modern-btn-primary flex items-center justify-center space-x-2 text-sm shadow-sm disabled:opacity-50 cursor-pointer"
                 >
                   {resetLoading ? (
-                    <span>Actualizando contraseña...</span>
+                    <span>{t("Actualizando contraseña...", "Updating password...")}</span>
                   ) : (
                     <>
                       <CheckCircle2 className="w-4 h-4" />
-                      <span>Actualizar Contraseña e Ingresar</span>
+                      <span>{t("Actualizar Contraseña e Ingresar", "Update Password & Sign In")}</span>
                     </>
                   )}
                 </button>
@@ -325,14 +371,14 @@ export default function LoginPage() {
                     className="text-[#5A6A85] hover:text-[#2A3547] flex items-center space-x-1 font-medium cursor-pointer"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>Reenviar código</span>
+                    <span>{t("Reenviar código", "Resend code")}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setForgotMode("none")}
                     className="text-[#5D87FF] hover:underline font-medium cursor-pointer"
                   >
-                    Cancelar
+                    {t("Cancelar", "Cancel")}
                   </button>
                 </div>
               </form>
@@ -343,7 +389,7 @@ export default function LoginPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-[#2A3547] mb-1.5">
-                Correo Electrónico
+                {t("Correo Electrónico", "Email Address")}
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-[#7C8FAC] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -352,7 +398,7 @@ export default function LoginPage() {
                   name="email"
                   autoComplete="username"
                   required
-                  placeholder="ejemplo@empresa.com"
+                  placeholder={t("ejemplo@empresa.com", "example@company.com")}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full pl-9 pr-3 py-2.5 modern-input text-sm text-[#2A3547] placeholder-[#7C8FAC]"
@@ -362,7 +408,7 @@ export default function LoginPage() {
 
             <div>
               <label className="block text-xs font-semibold text-[#2A3547] mb-1.5">
-                Contraseña
+                {t("Contraseña", "Password")}
               </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-[#7C8FAC] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -386,7 +432,7 @@ export default function LoginPage() {
                   defaultChecked
                   className="rounded border-[#E5EAEF] text-[#5D87FF] focus:ring-[#5D87FF]"
                 />
-                <span>Recordar este equipo</span>
+                <span>{t("Recordar este equipo", "Remember this device")}</span>
               </label>
               <button
                 type="button"
@@ -396,7 +442,7 @@ export default function LoginPage() {
                 }}
                 className="text-[#5D87FF] hover:underline font-medium cursor-pointer"
               >
-                ¿Olvidaste tu contraseña?
+                {t("¿Olvidaste tu contraseña?", "Forgot your password?")}
               </button>
             </div>
 
@@ -406,10 +452,10 @@ export default function LoginPage() {
               className="w-full mt-3 py-2.5 modern-btn-primary flex items-center justify-center space-x-2 text-sm shadow-sm disabled:opacity-50 cursor-pointer"
             >
               {loading ? (
-                <span>Verificando credenciales...</span>
+                <span>{t("Verificando credenciales...", "Verifying credentials...")}</span>
               ) : (
                 <>
-                  <span>Iniciar Sesión</span>
+                  <span>{t("Iniciar Sesión", "Sign In")}</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
@@ -421,7 +467,12 @@ export default function LoginPage() {
         {/* Footer info */}
         <div className="mt-5 pt-3 border-t border-[#E5EAEF] flex items-center justify-center space-x-1.5 text-xs text-[#7C8FAC]">
           <ShieldCheck className="w-4 h-4 text-[#13DEB9]" />
-          <span>Acceso seguro cifrado SSL · Lilo App LLC</span>
+          <span>
+            {t(
+              "Acceso seguro cifrado SSL · Lilo App LLC",
+              "SSL encrypted secure access · Lilo App LLC"
+            )}
+          </span>
         </div>
       </div>
     </div>
