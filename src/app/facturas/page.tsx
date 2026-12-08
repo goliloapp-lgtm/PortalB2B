@@ -46,6 +46,10 @@ import {
 import CardPaymentModal from "@/components/payments/CardPaymentModal";
 import BankTransferModal from "@/components/payments/BankTransferModal";
 
+// Flags de visibilidad en UI: mantener código y modales intactos para reactivar fácilmente.
+const SHOW_CARD_PAYMENT_OPTION = false;
+const SHOW_BANK_TRANSFER_OPTION = false;
+
 function FacturasContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -589,22 +593,26 @@ function FacturasContent() {
                                         : "Pagar Link"}
                                     </span>
                                   </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setCardModalInvoice(inv)}
-                                    className="px-2.5 py-1 text-[11px] font-bold rounded-[6px] bg-[#ECF2FF] hover:bg-[#D8E5FF] text-[#4570EA] flex items-center space-x-1 cursor-pointer"
-                                  >
-                                    <CreditCard className="w-3 h-3" />
-                                    <span>Tarjeta</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setTransferModalInvoice(inv)}
-                                    className="px-2.5 py-1 text-[11px] font-bold rounded-[6px] bg-[#E6FFFA] hover:bg-[#CCFBF1] text-[#0D9488] flex items-center space-x-1 cursor-pointer"
-                                  >
-                                    <Landmark className="w-3 h-3" />
-                                    <span>Transferencia</span>
-                                  </button>
+                                  {SHOW_CARD_PAYMENT_OPTION && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setCardModalInvoice(inv)}
+                                      className="px-2.5 py-1 text-[11px] font-bold rounded-[6px] bg-[#ECF2FF] hover:bg-[#D8E5FF] text-[#4570EA] flex items-center space-x-1 cursor-pointer"
+                                    >
+                                      <CreditCard className="w-3 h-3" />
+                                      <span>Tarjeta</span>
+                                    </button>
+                                  )}
+                                  {SHOW_BANK_TRANSFER_OPTION && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setTransferModalInvoice(inv)}
+                                      className="px-2.5 py-1 text-[11px] font-bold rounded-[6px] bg-[#E6FFFA] hover:bg-[#CCFBF1] text-[#0D9488] flex items-center space-x-1 cursor-pointer"
+                                    >
+                                      <Landmark className="w-3 h-3" />
+                                      <span>Transferencia</span>
+                                    </button>
+                                  )}
                                 </>
                               )}
                             </div>
@@ -625,7 +633,11 @@ function FacturasContent() {
         {activeTab === "payments" && (
           <div className="space-y-4">
             {paymentsTotals && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div
+                className={`grid grid-cols-1 ${
+                  SHOW_BANK_TRANSFER_OPTION ? "sm:grid-cols-2" : "sm:grid-cols-1"
+                } gap-4`}
+              >
                 <div className="bg-white rounded-[10px] border border-[#E5EAEF] p-4 flex items-center justify-between">
                   <div>
                     <span className="text-[11px] font-bold uppercase text-[#5A6A85]">
@@ -641,21 +653,23 @@ function FacturasContent() {
                   </div>
                   <CheckCircle2 className="w-6 h-6 text-[#0D9488]" />
                 </div>
-                <div className="bg-white rounded-[10px] border border-[#E5EAEF] p-4 flex items-center justify-between">
-                  <div>
-                    <span className="text-[11px] font-bold uppercase text-[#5A6A85]">
-                      Transferencias En Revisión (listado)
-                    </span>
-                    <p className="text-xl font-extrabold text-[#D97706] mt-0.5">
-                      {formatInvoiceMoney(
-                        paymentsTotals.pendingAmount,
-                        paymentsTotals.currency,
-                        paymentsTotals.currencyDecimals
-                      )}
-                    </p>
+                {SHOW_BANK_TRANSFER_OPTION && (
+                  <div className="bg-white rounded-[10px] border border-[#E5EAEF] p-4 flex items-center justify-between">
+                    <div>
+                      <span className="text-[11px] font-bold uppercase text-[#5A6A85]">
+                        Transferencias En Revisión (listado)
+                      </span>
+                      <p className="text-xl font-extrabold text-[#D97706] mt-0.5">
+                        {formatInvoiceMoney(
+                          paymentsTotals.pendingAmount,
+                          paymentsTotals.currency,
+                          paymentsTotals.currencyDecimals
+                        )}
+                      </p>
+                    </div>
+                    <RefreshCw className="w-6 h-6 text-[#D97706]" />
                   </div>
-                  <RefreshCw className="w-6 h-6 text-[#D97706]" />
-                </div>
+                )}
               </div>
             )}
 
@@ -849,22 +863,26 @@ function FacturasContent() {
       )}
 
       {/* Modal Tarjeta EPay + 3DS */}
-      <CardPaymentModal
-        open={Boolean(cardModalInvoice)}
-        invoice={cardModalInvoice}
-        onClose={() => setCardModalInvoice(null)}
-        onPaid={refreshAll}
-        onInspectPayments={(inv) => void openInvoicePayments(inv)}
-      />
+      {SHOW_CARD_PAYMENT_OPTION && (
+        <CardPaymentModal
+          open={Boolean(cardModalInvoice)}
+          invoice={cardModalInvoice}
+          onClose={() => setCardModalInvoice(null)}
+          onPaid={refreshAll}
+          onInspectPayments={(inv) => void openInvoicePayments(inv)}
+        />
+      )}
 
       {/* Modal Declarar Transferencia */}
-      <BankTransferModal
-        open={Boolean(transferModalInvoice)}
-        invoice={transferModalInvoice}
-        companyId={company?.id || ""}
-        onClose={() => setTransferModalInvoice(null)}
-        onReported={refreshAll}
-      />
+      {SHOW_BANK_TRANSFER_OPTION && (
+        <BankTransferModal
+          open={Boolean(transferModalInvoice)}
+          invoice={transferModalInvoice}
+          companyId={company?.id || ""}
+          onClose={() => setTransferModalInvoice(null)}
+          onReported={refreshAll}
+        />
+      )}
     </div>
   );
 }
