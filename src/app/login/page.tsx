@@ -57,6 +57,13 @@ export default function LoginPage() {
       router.push("/");
     } catch (err: any) {
       console.error(err);
+      // CF-106 — la cuenta no es de una empresa. El mensaje del contexto ya dice
+      // qué pasó y a dónde ir; el traductor genérico lo taparía con «verificá tu
+      // correo y contraseña», que es exactamente lo que confundió al reporte.
+      if (err?.code === "portal/not-a-company") {
+        toast.error(err.message);
+        return;
+      }
       toast.error(
         formatFriendlyError(
           err,
