@@ -268,6 +268,7 @@ export default function CorporatePortalPage() {
     user,
     company,
     companyRole,
+    actualCompanyRole,
     setCompanyRole,
     mustChangePassword,
     completeMandatoryPasswordChange,
@@ -335,7 +336,7 @@ export default function CorporatePortalPage() {
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!loading && !user) {
+    if (!loading && (!user || !company)) {
       const timer = setTimeout(() => {
         if (typeof window !== "undefined") {
           router.replace("/login");
@@ -343,7 +344,7 @@ export default function CorporatePortalPage() {
       }, 100);
       return () => clearTimeout(timer);
     }
-  }, [user, loading, router]);
+  }, [user, company, loading, router]);
 
   const fetchCompanyTripsAndScheduled = async () => {
     if (!user || !company?.id) return;
@@ -1428,7 +1429,7 @@ export default function CorporatePortalPage() {
     );
   }
 
-  if (!user) {
+  if (!user || !company) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F2F6FA]">
         <div className="flex flex-col items-center space-y-3">
@@ -1629,25 +1630,37 @@ export default function CorporatePortalPage() {
               <span>{isEn ? "EN 🇺🇸 / ES" : "ES 🇸🇻 / EN"}</span>
             </button>
 
-            {/* Selector de Rol Corporativo (3 roles acordados: Admin, Operador y Analista) */}
-            <select
-              value={companyRole}
-              onChange={(e) =>
-                setCompanyRole(e.target.value as "company_admin" | "operator" | "analyst")
-              }
-              className="text-xs border border-[#DFE5EF] rounded-[6px] px-2.5 py-1.5 bg-[#ECF2FF] text-[#5D87FF] font-bold"
-              title={t("Rol Portal Corporativo", "Corporate Portal Role")}
-            >
-              <option value="company_admin">
-                {isEn ? "Role: Admin" : "Rol: Administrador"}
-              </option>
-              <option value="operator">
-                {isEn ? "Role: Operator (Issue Services)" : "Rol: Operador (Emitir Servicios)"}
-              </option>
-              <option value="analyst">
-                {isEn ? "Role: Analyst (Accounts Payable)" : "Rol: Analista (Cuentas por Pagar)"}
-              </option>
-            </select>
+            {/* Selector de Rol Corporativo: editable solo para company_admin; insignia fija para otros roles */}
+            {actualCompanyRole === "company_admin" ? (
+              <select
+                value={companyRole}
+                onChange={(e) =>
+                  setCompanyRole(e.target.value as "company_admin" | "operator" | "analyst")
+                }
+                className="text-xs border border-[#DFE5EF] rounded-[6px] px-2.5 py-1.5 bg-[#ECF2FF] text-[#5D87FF] font-bold"
+                title={t("Rol Portal Corporativo", "Corporate Portal Role")}
+              >
+                <option value="company_admin">
+                  {isEn ? "Role: Admin" : "Rol: Administrador"}
+                </option>
+                <option value="operator">
+                  {isEn ? "Role: Operator (Issue Services)" : "Rol: Operador (Emitir Servicios)"}
+                </option>
+                <option value="analyst">
+                  {isEn ? "Role: Analyst (Accounts Payable)" : "Rol: Analista (Cuentas por Pagar)"}
+                </option>
+              </select>
+            ) : (
+              <span className="text-xs border border-[#DFE5EF] rounded-[6px] px-2.5 py-1.5 bg-[#ECF2FF] text-[#5D87FF] font-bold">
+                {companyRole === "analyst"
+                  ? isEn
+                    ? "Role: Analyst"
+                    : "Rol: Analista"
+                  : isEn
+                    ? "Role: Operator"
+                    : "Rol: Operador"}
+              </span>
+            )}
 
             <div className="text-right hidden sm:block">
               <span className="text-sm font-semibold text-[#2A3547] block leading-tight">

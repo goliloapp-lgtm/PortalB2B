@@ -352,6 +352,29 @@ export function formatFriendlyError(
 
   // 10. Errores de inicio de sesión y autenticación
   if (
+    combined.includes("auth/b2b-driver-not-allowed") ||
+    combined.includes("es de un conductor") ||
+    combined.includes("driver accounts cannot access the b2b")
+  ) {
+    return t(
+      "Acceso denegado: esta cuenta pertenece a un conductor. El Portal B2B es exclusivo para usuarios corporativos; utiliza la app Lilo Driver.",
+      "Access denied: this account belongs to a driver. The B2B Portal is exclusively for corporate users; please use the Lilo Driver app."
+    );
+  }
+
+  if (
+    combined.includes("auth/b2b-company-required") ||
+    combined.includes("not associated with any b2b company") ||
+    combined.includes("passenger accounts cannot access the b2b") ||
+    combined.includes("token carries no companyid")
+  ) {
+    return t(
+      "Acceso denegado: esta cuenta no está asociada a ninguna empresa corporativa autorizada en Lilo B2B.",
+      "Access denied: this account is not associated with an authorized corporate company in Lilo B2B."
+    );
+  }
+
+  if (
     combined.includes("auth/invalid-credential") ||
     combined.includes("auth/wrong-password") ||
     combined.includes("auth/user-not-found") ||

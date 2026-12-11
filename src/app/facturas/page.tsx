@@ -159,7 +159,7 @@ function FacturasContent() {
 
   useEffect(() => {
     if (authLoading) return;
-    if (!user) {
+    if (!user || !company) {
       router.replace("/login");
       return;
     }
@@ -169,7 +169,7 @@ function FacturasContent() {
     }
     void loadInvoices();
     void loadPaymentsHistory();
-  }, [authLoading, user, isCompanyAdmin, router, loadInvoices, loadPaymentsHistory]);
+  }, [authLoading, user, company, isCompanyAdmin, router, loadInvoices, loadPaymentsHistory]);
 
   useEffect(() => {
     if (paidRefParam && isCompanyAdmin && user) {
@@ -275,7 +275,7 @@ function FacturasContent() {
     );
   }
 
-  if (!user) return null;
+  if (!user || !company) return null;
 
   if (!isCompanyAdmin) {
     return (

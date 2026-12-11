@@ -233,7 +233,7 @@ export default function NuevaSolicitudPortalB2BPage() {
   const [companyRates, setCompanyRates] = useState<CompanyRateRow[]>([]);
 
   useEffect(() => {
-    if (!loading && !user) {
+    if (!loading && (!user || !company)) {
       const timer = setTimeout(() => {
         if (typeof window !== "undefined") {
           router.replace("/login");
@@ -248,7 +248,7 @@ export default function NuevaSolicitudPortalB2BPage() {
       }, 100);
       return () => clearTimeout(timer);
     }
-  }, [user, loading, mustChangePassword, router]);
+  }, [user, company, loading, mustChangePassword, router]);
 
   // Sincronizar restricciones de la empresa (allowsImmediateTrips, minimumBookingLeadMinutes)
   useEffect(() => {
@@ -1003,6 +1003,14 @@ export default function NuevaSolicitudPortalB2BPage() {
     }
   };
 
+
+  if (loading || !user || !company) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F2F6FA] text-sm text-[#5A6A85]">
+        {t("Verificando acceso corporativo...", "Verifying corporate access...")}
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F2F6FA] text-[#2A3547] py-8 px-4 sm:px-6 lg:px-8">
