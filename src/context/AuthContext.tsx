@@ -66,6 +66,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   // Evita toasts duplicados cuando `signIn()` ya rechazó y lanzó el error hacia LoginPage.
   const signingInRef = useRef(false);
+  const suppressedDeniedUidRef = useRef<string | null>(null);
 
   const setCompanyRole = (role: CompanyPortalRole) => {
     if (actualCompanyRole !== "company_admin") {
@@ -181,12 +182,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         } catch {
           // ignore signOut failure
         }
-        if (!signingInRef.current) {
+        if (!signingInRef.current && suppressedDeniedUidRef.current !== currentUser.uid) {
           const fallbackMsg =
             err instanceof B2BAccessDeniedError
               ? formatFriendlyError(err)
               : formatFriendlyError({ code: "auth/b2b-company-required" });
           toast.error(fallbackMsg, { id: "b2b-access-denied" });
+        }
+        if (suppressedDeniedUidRef.current === currentUser.uid) {
+          suppressedDeniedUidRef.current = null;
         }
         if (isMounted) {
           setLoading(false);
@@ -204,10 +208,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const signIn = async (email: string, pass: string) => {
     signingInRef.current = true;
+    suppressedDeniedUidRef.current = null;
     try {
       const cred = await signInWithEmailAndPassword(auth, email.trim(), pass);
+      suppressedDeniedUidRef.current = cred.user.uid;
       try {
         await verifyB2BPortalAccess(cred.user, true);
+        suppressedDeniedUidRef.current = null;
       } catch (guardErr) {
         try {
           await fbSignOut(auth);

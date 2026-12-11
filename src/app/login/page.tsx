@@ -56,12 +56,16 @@ export default function LoginPage() {
       );
       router.push("/");
     } catch (err: any) {
-      console.error(err);
+      if (err?.code === "auth/b2b-driver-not-allowed" || err?.code === "auth/b2b-company-required" || err?.code === "portal/not-a-company") {
+        console.warn("[LoginPage] Acceso bloqueado por guardia B2B:", err?.code || err?.message);
+      } else {
+        console.warn("[LoginPage] Error de autenticación:", err?.code || err?.message);
+      }
       // CF-106 — la cuenta no es de una empresa. El mensaje del contexto ya dice
       // qué pasó y a dónde ir; el traductor genérico lo taparía con «verificá tu
       // correo y contraseña», que es exactamente lo que confundió al reporte.
       if (err?.code === "portal/not-a-company") {
-        toast.error(err.message);
+        toast.error(err.message, { id: "b2b-access-denied" });
         return;
       }
       toast.error(
@@ -72,7 +76,8 @@ export default function LoginPage() {
             "We could not sign you in. Please verify your email and password."
           ),
           isEn
-        )
+        ),
+        { id: "b2b-access-denied" }
       );
     } finally {
       setLoading(false);
