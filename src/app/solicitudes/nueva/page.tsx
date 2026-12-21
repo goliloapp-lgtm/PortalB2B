@@ -790,12 +790,12 @@ export default function NuevaSolicitudPortalB2BPage() {
     setSubmitting(true);
     setError(null);
     try {
-      const originPoint: RoutePoint = {
+      const originPoint = {
         address: originCoord.address.trim(),
         lat: originCoord.lat,
         lng: originCoord.lng,
       };
-      const destPoint: RoutePoint = {
+      const destPoint = {
         address: destinationCoord.address.trim(),
         lat: destinationCoord.lat,
         lng: destinationCoord.lng,
@@ -837,9 +837,12 @@ export default function NuevaSolicitudPortalB2BPage() {
           // falso es peor que uno sin teléfono, que el portal ya sabe mostrar.
           passengerPhone.trim() || company.contactPhone || company.phone || "";
         try {
+          const cleanedManualPhone = manualPhone.trim();
           const createdTrav = await createTravellerCallable({
             name: manualName,
-            phone: manualPhone,
+            ...(cleanedManualPhone && cleanedManualPhone !== "+503"
+              ? { phone: cleanedManualPhone }
+              : {}),
           });
           resolvedTraveller = {
             id: createdTrav.data.travellerId,

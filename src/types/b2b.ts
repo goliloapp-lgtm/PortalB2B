@@ -172,8 +172,8 @@ export type B2BVehicleType = VehicleCategory;
 
 export interface RoutePoint {
   address: string;
-  lat: number;
-  lng: number;
+  lat?: number;
+  lng?: number;
   reference?: string;
 }
 

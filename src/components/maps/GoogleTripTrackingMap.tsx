@@ -4,15 +4,19 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   DEFAULT_SV_CENTER,
   loadGoogleMapsScript,
-  RoutePointCoord,
 } from "@/lib/googleMaps";
 import { useLanguage } from "@/context/LanguageContext";
-import { Navigation, Car, MapPin, Loader2, Compass } from "lucide-react";
+
+export interface TrackableRoutePoint {
+  address?: string;
+  lat?: number;
+  lng?: number;
+}
 
 interface Props {
-  origin?: RoutePointCoord | null;
-  destination?: RoutePointCoord | null;
-  stops?: RoutePointCoord[];
+  origin?: TrackableRoutePoint | null;
+  destination?: TrackableRoutePoint | null;
+  stops?: TrackableRoutePoint[];
   driverLocation?: {
     lat?: number;
     lng?: number;
@@ -24,6 +28,32 @@ interface Props {
   vehiclePlate?: string;
   height?: string;
   className?: string;
+}
+
+function hasValidCoords(
+  pt?: TrackableRoutePoint | null
+): pt is TrackableRoutePoint & { lat: number; lng: number } {
+  return (
+    typeof pt?.lat === "number" &&
+    Number.isFinite(pt.lat) &&
+    typeof pt?.lng === "number" &&
+    Number.isFinite(pt.lng)
+  );
+}
+
+function normalizeSvAddress(address?: string): string | null {
+  const trimmed = address?.trim();
+  if (!trimmed) return null;
+  return /el salvador/i.test(trimmed) ? trimmed : `${trimmed}, El Salvador`;
+}
+
+function toDirectionsLocation(
+  pt?: TrackableRoutePoint | null
+): google.maps.LatLngLiteral | string | null {
+  if (hasValidCoords(pt)) {
+    return { lat: pt.lat, lng: pt.lng };
+  }
+  return normalizeSvAddress(pt?.address);
 }
 
 export default function GoogleTripTrackingMap({
@@ -40,9 +70,16 @@ export default function GoogleTripTrackingMap({
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
   const directionsRendererRef = useRef<google.maps.DirectionsRenderer | null>(null);
+  const fallbackMarkersRef = useRef<google.maps.Marker[]>([]);
   const driverMarkerRef = useRef<google.maps.Marker | null>(null);
 
   const [mapLoaded, setMapLoaded] = useState(false);
+  const [routeError, setRouteError] = useState(false);
+
+  const clearFallbackMarkers = () => {
+    fallbackMarkersRef.current.forEach((m) => m.setMap(null));
+    fallbackMarkersRef.current = [];
+  };
 
   // Inicializar mapa
   useEffect(() => {
@@ -53,14 +90,13 @@ export default function GoogleTripTrackingMap({
         if (!active || !mapContainerRef.current) return;
 
         if (!mapRef.current) {
-          const center =
-            origin?.lat && origin?.lng
-              ? { lat: origin.lat, lng: origin.lng }
-              : DEFAULT_SV_CENTER;
+          const center = hasValidCoords(origin)
+            ? { lat: origin.lat, lng: origin.lng }
+            : DEFAULT_SV_CENTER;
 
           const mapInstance = new g.maps.Map(mapContainerRef.current, {
             center,
-            zoom: 13,
+            zoom: 12,
             disableDefaultUI: false,
             zoomControl: true,
             mapTypeControl: false,
@@ -90,37 +126,148 @@ export default function GoogleTripTrackingMap({
     };
   }, []);
 
-  // Trazar ruta planificada
+  // Trazar ruta planificada (por coordenadas reales o por dirección real geocodificada en SV)
+  const stopsKey = JSON.stringify(
+    stops.map((s) => ({
+      lat: s.lat ?? null,
+      lng: s.lng ?? null,
+      address: s.address ?? "",
+    }))
+  );
+
   useEffect(() => {
     if (!mapLoaded || !mapRef.current || !directionsRendererRef.current) return;
-    if (!origin?.lat || !destination?.lat) return;
 
     const g = window.google;
     if (!g) return;
 
+    const originLoc = toDirectionsLocation(origin);
+    const destLoc = toDirectionsLocation(destination);
+
+    let cancelled = false;
+    setRouteError(false);
+    clearFallbackMarkers();
+
+    if (!originLoc || !destLoc) {
+      directionsRendererRef.current.setDirections({
+        routes: [],
+      } as unknown as google.maps.DirectionsResult);
+      return;
+    }
+
     const directionsService = new g.maps.DirectionsService();
     const waypoints: google.maps.DirectionsWaypoint[] = stops
-      .filter((s) => s.lat && s.lng)
-      .map((s) => ({
-        location: { lat: s.lat, lng: s.lng },
+      .map((s) => toDirectionsLocation(s))
+      .filter((loc): loc is google.maps.LatLngLiteral | string => Boolean(loc))
+      .map((location) => ({
+        location,
         stopover: true,
       }));
 
+    const geocodePoint = (
+      loc: google.maps.LatLngLiteral | string
+    ): Promise<google.maps.LatLngLiteral | null> => {
+      if (typeof loc !== "string") return Promise.resolve(loc);
+      const geocoder = new g.maps.Geocoder();
+      return new Promise((resolve) => {
+        geocoder.geocode(
+          {
+            address: loc,
+            componentRestrictions: { country: "SV" },
+            region: "SV",
+          },
+          (results, status) => {
+            if (status === g.maps.GeocoderStatus.OK && results?.[0]?.geometry?.location) {
+              const p = results[0].geometry.location;
+              resolve({ lat: p.lat(), lng: p.lng() });
+            } else {
+              resolve(null);
+            }
+          }
+        );
+      });
+    };
+
     directionsService.route(
       {
-        origin: { lat: origin.lat, lng: origin.lng },
-        destination: { lat: destination.lat, lng: destination.lng },
+        origin: originLoc,
+        destination: destLoc,
         waypoints,
         travelMode: g.maps.TravelMode.DRIVING,
         unitSystem: g.maps.UnitSystem.METRIC,
+        region: "SV",
       },
-      (res, status) => {
+      async (res, status) => {
+        if (cancelled) return;
+
         if (status === g.maps.DirectionsStatus.OK && res) {
           directionsRendererRef.current?.setDirections(res);
+          return;
+        }
+
+        // Fallback: limpiar ruta previa e intentar ubicar pines A/B por geocodificación
+        directionsRendererRef.current?.setDirections({
+          routes: [],
+        } as unknown as google.maps.DirectionsResult);
+
+        const [origCoord, destCoord] = await Promise.all([
+          geocodePoint(originLoc),
+          geocodePoint(destLoc),
+        ]);
+        if (cancelled || !mapRef.current) return;
+
+        const bounds = new g.maps.LatLngBounds();
+        const created: google.maps.Marker[] = [];
+
+        if (origCoord) {
+          created.push(
+            new g.maps.Marker({
+              position: origCoord,
+              map: mapRef.current,
+              label: "A",
+              title: origin?.address || t("Origen", "Origin"),
+            })
+          );
+          bounds.extend(origCoord);
+        }
+        if (destCoord) {
+          created.push(
+            new g.maps.Marker({
+              position: destCoord,
+              map: mapRef.current,
+              label: "B",
+              title: destination?.address || t("Destino", "Destination"),
+            })
+          );
+          bounds.extend(destCoord);
+        }
+
+        fallbackMarkersRef.current = created;
+
+        if (created.length >= 2) {
+          mapRef.current.fitBounds(bounds, 48);
+        } else if (created.length === 1) {
+          mapRef.current.setCenter(origCoord || destCoord!);
+          mapRef.current.setZoom(14);
+        } else {
+          setRouteError(true);
         }
       }
     );
-  }, [mapLoaded, origin?.lat, origin?.lng, destination?.lat, destination?.lng, stops]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    mapLoaded,
+    origin?.lat,
+    origin?.lng,
+    origin?.address,
+    destination?.lat,
+    destination?.lng,
+    destination?.address,
+    stopsKey,
+  ]);
 
   // Actualizar marcador de conductor en tiempo real (RTDB)
   useEffect(() => {
@@ -132,7 +279,6 @@ export default function GoogleTripTrackingMap({
       const pos = { lat: driverLocation.lat, lng: driverLocation.lng };
 
       if (!driverMarkerRef.current) {
-        // Crear marcador con icono de vehículo
         driverMarkerRef.current = new g.maps.Marker({
           position: pos,
           map: mapRef.current,
@@ -160,8 +306,7 @@ export default function GoogleTripTrackingMap({
         }
       }
 
-      // Si no hay ruta trazada, centrar en el conductor
-      if (!origin?.lat && !destination?.lat) {
+      if (!toDirectionsLocation(origin) && !toDirectionsLocation(destination)) {
         mapRef.current.panTo(pos);
       }
     } else {
@@ -170,7 +315,19 @@ export default function GoogleTripTrackingMap({
         driverMarkerRef.current = null;
       }
     }
-  }, [mapLoaded, driverLocation?.lat, driverLocation?.lng, driverLocation?.heading, driverName]);
+  }, [
+    mapLoaded,
+    driverLocation?.lat,
+    driverLocation?.lng,
+    driverLocation?.heading,
+    driverName,
+    origin?.lat,
+    origin?.lng,
+    origin?.address,
+    destination?.lat,
+    destination?.lng,
+    destination?.address,
+  ]);
 
   return (
     <div
@@ -178,6 +335,15 @@ export default function GoogleTripTrackingMap({
       style={{ height }}
     >
       <div ref={mapContainerRef} className="w-full h-full" />
+
+      {routeError && (
+        <div className="absolute bottom-2 left-2 right-2 z-10 bg-white/95 backdrop-blur-sm px-3 py-1.5 rounded-[6px] border border-amber-300 shadow-sm text-[11px] font-medium text-amber-800">
+          {t(
+            "No se pudo trazar la ruta exacta para estas direcciones en el mapa.",
+            "Could not plot the exact route for these addresses on the map."
+          )}
+        </div>
+      )}
 
       {/* Driver telemetry live pill */}
       {driverLocation?.lat && driverLocation?.lng && (

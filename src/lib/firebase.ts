@@ -209,16 +209,22 @@ export interface TravellerRow {
   active: boolean;
 }
 
+function stripUndefinedFields<T extends Record<string, unknown>>(payload: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(payload).filter(([, value]) => value !== undefined)
+  ) as Partial<T>;
+}
+
 export const createTravellerCallable = (data: {
   name: string;
   phone?: string;
   email?: string;
   documentNumber?: string;
 }) =>
-  httpsCallable<typeof data, { travellerId: string }>(
+  httpsCallable<Partial<typeof data>, { travellerId: string }>(
     functions,
     "createTraveller"
-  )(data);
+  )(stripUndefinedFields(data));
 
 export const updateTravellerCallable = (data: {
   travellerId: string;
@@ -228,10 +234,10 @@ export const updateTravellerCallable = (data: {
   documentNumber?: string;
   active?: boolean;
 }) =>
-  httpsCallable<typeof data, { travellerId: string }>(
+  httpsCallable<Partial<typeof data>, { travellerId: string }>(
     functions,
     "updateTraveller"
-  )(data);
+  )(stripUndefinedFields(data));
 
 export const listTravellersCallable = () =>
   httpsCallable<

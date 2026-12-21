@@ -631,6 +631,30 @@ export default function CorporatePortalPage() {
           ? rawChargedDistance
           : Number.NaN;
 
+      const readFiniteCoord = (value: unknown): number | undefined =>
+        typeof value === "number" && Number.isFinite(value) ? value : undefined;
+
+      const originLat =
+        readFiniteCoord((st as any).originLatitude) ??
+        readFiniteCoord((liveTrip as any)?.originLatitude) ??
+        readFiniteCoord((liveTrip as any)?.origin?.latitude) ??
+        readFiniteCoord((liveTrip as any)?.origin?.lat);
+      const originLng =
+        readFiniteCoord((st as any).originLongitude) ??
+        readFiniteCoord((liveTrip as any)?.originLongitude) ??
+        readFiniteCoord((liveTrip as any)?.origin?.longitude) ??
+        readFiniteCoord((liveTrip as any)?.origin?.lng);
+      const destinationLat =
+        readFiniteCoord((st as any).destinationLatitude) ??
+        readFiniteCoord((liveTrip as any)?.destinationLatitude) ??
+        readFiniteCoord((liveTrip as any)?.destination?.latitude) ??
+        readFiniteCoord((liveTrip as any)?.destination?.lat);
+      const destinationLng =
+        readFiniteCoord((st as any).destinationLongitude) ??
+        readFiniteCoord((liveTrip as any)?.destinationLongitude) ??
+        readFiniteCoord((liveTrip as any)?.destination?.longitude) ??
+        readFiniteCoord((liveTrip as any)?.destination?.lng);
+
       return {
         id: st.scheduledTripId,
         tripId: effectiveTripId,
@@ -660,14 +684,16 @@ export default function CorporatePortalPage() {
         hasCargo: Boolean((st as any).hasCargo),
         origin: {
           address: st.originAddress,
-          lat: 13.7086,
-          lng: -89.2408,
+          ...(originLat !== undefined && originLng !== undefined
+            ? { lat: originLat, lng: originLng }
+            : {}),
         },
         stops: [],
         destination: {
           address: st.destinationAddress,
-          lat: 13.7,
-          lng: -89.23,
+          ...(destinationLat !== undefined && destinationLng !== undefined
+            ? { lat: destinationLat, lng: destinationLng }
+            : {}),
         },
         roundTrip: false,
         legs: Number.isFinite(chargedDistanceKm)
@@ -1118,11 +1144,16 @@ export default function CorporatePortalPage() {
     }
     setCreatingTraveller(true);
     try {
+      const cleanedPhone = newTravPhone.trim();
+      const hasRealPhone = cleanedPhone.length > 0 && cleanedPhone !== "+503";
+      const cleanedDoc = newTravDoc.trim();
+      const cleanedEmail = newTravEmail.trim();
+
       await createTravellerCallable({
         name: newTravName.trim(),
-        phone: newTravPhone.trim() || undefined,
-        documentNumber: newTravDoc.trim() || undefined,
-        email: newTravEmail.trim() || undefined,
+        ...(hasRealPhone ? { phone: cleanedPhone } : {}),
+        ...(cleanedDoc ? { documentNumber: cleanedDoc } : {}),
+        ...(cleanedEmail ? { email: cleanedEmail } : {}),
       });
       toast.success(
         t(
@@ -1186,11 +1217,13 @@ export default function CorporatePortalPage() {
     try {
       const roleId = await resolveCompanyRoleId(inviteRole);
       const normalizedEmail = inviteEmail.trim().toLowerCase();
+      const cleanedFirstName = inviteFirstName.trim();
+      const cleanedLastName = inviteLastName.trim();
       await createCompanyUserCallable({
         email: normalizedEmail,
         roleId,
-        firstName: inviteFirstName.trim() || undefined,
-        lastName: inviteLastName.trim() || undefined,
+        ...(cleanedFirstName ? { firstName: cleanedFirstName } : {}),
+        ...(cleanedLastName ? { lastName: cleanedLastName } : {}),
       });
 
       toast.success(
@@ -2551,6 +2584,27 @@ export default function CorporatePortalPage() {
                                   : ""}
                               </span>
                             </div>
+                          ) : req.status === "driver_assigned" ||
+                            req.status === "dispatched" ||
+                            req.status === "completed" ||
+                            Boolean(req.assignedVehicleId || req.assignedDriverId) ? (
+                            <div>
+                              <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#ECF2FF] border border-[#5D87FF]/40 text-[#4570EA] text-[11px] font-semibold">
+                                {t("Conductor asignado", "Driver assigned")}
+                              </span>
+                              {req.assignedVehiclePlate ? (
+                                <span className="block text-[11px] text-[#7C8FAC] mt-0.5">
+                                  {req.assignedVehiclePlate}
+                                </span>
+                              ) : (
+                                <span className="block text-[10px] text-[#7C8FAC] mt-0.5">
+                                  {t("Unidad confirmada", "Vehicle confirmed")}
+                                </span>
+                              )}
+                            </div>
+                          ) : req.status === "cancelled" ||
+                            req.status === "expired" ? (
+                            <span className="text-[11px] text-[#7C8FAC]">—</span>
                           ) : (
                             <span className="inline-block px-2 py-0.5 rounded border border-[#FFAE1F]/50 text-[#D97706] text-[11px] font-semibold">
                               {req.status === "available" ||
@@ -2812,17 +2866,40 @@ export default function CorporatePortalPage() {
                     {t("Conductor y Unidad Asignada", "Assigned Driver & Vehicle")}
                   </span>
                   <span className="font-bold text-[#2A3547] text-sm">
-                    {liveSelectedRequest.assignedDriverName ||
-                      t("Pendiente de asignación por despacho", "Pending dispatch assignment")}
+                    {liveSelectedRequest.assignedDriverName
+                      ? liveSelectedRequest.assignedDriverName
+                      : liveSelectedRequest.status === "driver_assigned" ||
+                        liveSelectedRequest.status === "dispatched" ||
+                        liveSelectedRequest.status === "completed" ||
+                        Boolean(
+                          liveSelectedRequest.assignedVehicleId ||
+                            liveSelectedRequest.assignedDriverId
+                        )
+                      ? t("Conductor y unidad confirmados", "Driver & vehicle confirmed")
+                      : liveSelectedRequest.status === "pending_approval"
+                      ? t("Pendiente de aprobación administrativa", "Pending administrative approval")
+                      : liveSelectedRequest.status === "cancelled" ||
+                        liveSelectedRequest.status === "expired"
+                      ? t("Sin conductor asignado", "No driver assigned")
+                      : t("Pendiente de asignación por despacho", "Pending dispatch assignment")}
                   </span>
-                  {liveSelectedRequest.assignedVehiclePlate && (
+                  {liveSelectedRequest.assignedVehiclePlate ? (
                     <span className="block text-[#5A6A85]">
                       {t("Placa:", "Plate:")} {liveSelectedRequest.assignedVehiclePlate}
                       {liveSelectedRequest.assignedDriverPhone
                         ? ` · ${t("Tel:", "Phone:")} ${liveSelectedRequest.assignedDriverPhone}`
                         : ""}
                     </span>
-                  )}
+                  ) : !liveSelectedRequest.assignedDriverName &&
+                    (liveSelectedRequest.status === "driver_assigned" ||
+                      liveSelectedRequest.status === "dispatched") ? (
+                    <span className="block text-[#5A6A85]">
+                      {t(
+                        "Unidad confirmada por despacho para este servicio.",
+                        "Vehicle confirmed by dispatch for this service."
+                      )}
+                    </span>
+                  ) : null}
                 </div>
                 <Car className="w-6 h-6 text-[#5D87FF]" />
               </div>
