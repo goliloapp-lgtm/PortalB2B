@@ -51,6 +51,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { B2BServiceRequest, CostCenter } from "@/types/b2b";
 import GoogleTripTrackingMap from "@/components/maps/GoogleTripTrackingMap";
+import DualScrollWrapper from "@/components/DualScrollWrapper";
 import { formatFriendlyError } from "@/lib/friendlyError";
 import { describeCompanyUserProvisionFailure } from "@/lib/companyUserProvisionError";
 import {
@@ -2505,8 +2506,8 @@ export default function CorporatePortalPage() {
               </button>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
+            <DualScrollWrapper>
+              <table className="w-full min-w-[920px] text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-[#E5EAEF] text-[#5A6A85] uppercase">
                     <th className="py-3 px-3 font-semibold">{t("Folio / Modalidad", "Ref / Mode")}</th>
@@ -2655,7 +2656,7 @@ export default function CorporatePortalPage() {
                   })}
                 </tbody>
               </table>
-            </div>
+            </DualScrollWrapper>
           )}
         </div>
 
